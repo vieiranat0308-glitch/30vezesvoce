@@ -1,0 +1,13 @@
+{
+  "name": "desafio-vie-30x",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": { "dev": "DEV_MEMORIA=1 node scripts/dev.js" },
+  "dependencies": {
+    "@upstash/redis": "^1.39.0",
+    "@vercel/blob": "^2.8.2",
+    "web-push": "^3.6.7"
+  }
+}
