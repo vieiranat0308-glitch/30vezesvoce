@@ -143,6 +143,6 @@ input[type=email],input[type=password]{width:100%;min-height:46px;padding:10px 1
 .status.on{background:var(--terra);color:var(--cream)}
 .acts{display:flex;gap:6px;flex-wrap:wrap}
 .acts button{min-height:36px;padding:4px 12px;border-radius:999px;border:1.5px solid var(--line);background:transparent;font-weight:600;font-size:14px}
-dialog{border:0;border-radius:18px;padding:22px;background:var(--bg);color:var(--ink);width:min(460px,calc(100vw - 24px))}
+dialog{border:0;border-radius:18px;padding:22px;max-height:calc(100dvh - 24px);overflow:auto;background:var(--bg);color:var(--ink);width:min(460px,calc(100vw - 24px))}
 dialog::backdrop{background:rgba(42,17,18,.6)}
 .foot{padding:24px max(5vw,16px);border-top:1px solid var(--line);color:var(--soft);font-size:14px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}

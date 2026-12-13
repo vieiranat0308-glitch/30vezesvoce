@@ -15,11 +15,40 @@ const semanaAtual = () => Math.min(Math.max(semanaDe(st.hoje), 1), 5);
 { let d = ''; for (let i = 0; i <= 60; i++) { const a = (i / 60) * Math.PI * 2, r = 44 * (1 + 0.035 * Math.sin(7 * a) + 0.025 * Math.sin(3 * a + 1) + 0.015 * Math.sin(13 * a + 2)); d += (i ? 'L' : 'M') + (50 + r * Math.cos(a)).toFixed(2) + ' ' + (50 + r * Math.sin(a)).toFixed(2); } $('#blob').setAttribute('d', d + 'Z'); }
 
 /* ---------- estado ---------- */
-const st = { usuario: null, perfil: null, hoje: null, ontem: null, checkins: [], aberto: true, pedeCodigo: false, modo: 'inscrever', editando: false, dia: 'hoje', adminDia: null, ranking: null, painel: null, prints: null };
+const st = { convite: null, conviteErro: null, novoConvite: null, convites: null, usuario: null, perfil: null, hoje: null, ontem: null, checkins: [], aberto: true, pedeCodigo: false, modo: 'inscrever', editando: false, dia: 'hoje', adminDia: null, ranking: null, painel: null, prints: null };
 const ehAdmin = () => st.usuario?.role === 'admin';
 const ehParticipante = () => st.usuario?.role === 'participante';
 
 /* ---------- carregar ---------- */
+async function carregarConvite() {
+  const token = new URLSearchParams(location.search).get('convite');
+  if (!token) return;
+  if (st.usuario) { history.replaceState(null, '', '/' + location.hash); return; }
+  try { st.convite = { token, ...(await api('auth?convite=' + encodeURIComponent(token))) }; }
+  catch (e) { st.conviteErro = e.message; }
+}
+
+// Mensagem de convite para o WhatsApp, com o passo a passo de instalação.
+export function mensagemConvite(nome, link) {
+  const primeiro = String(nome).trim().split(/\s+/).find((w) => !/^(dra?|doutora?|prof[a]?|sra?)\.?$/i.test(w)) || String(nome).trim();
+  const fim = diaDoDesafio(st.hoje || '2026-12-01') < 1 ? 'Nos vemos em 01/01!' : 'O desafio já começou: faça o seu primeiro check-in hoje mesmo!';
+  return `Oi, ${primeiro}! Você foi convidada para o *Desafio Vie 30 vezes você*: 30 dias de conteúdo, de 01 a 30 de janeiro.
+
+*1. Faça a sua inscrição*
+Toque no link, preencha os seus dados e crie a sua senha:
+${link}
+
+*2. Instale o app no celular*
+📱 *iPhone:* abra o link no *Safari*, toque em *Compartilhar* (o quadrado com a setinha para cima, na barra de baixo), role e toque em *Adicionar à Tela de Início* e depois em *Adicionar*.
+🤖 *Android:* abra o link no *Chrome*, toque nos *três pontinhos* (no canto de cima) e em *Instalar app* ou *Adicionar à tela inicial*.
+Se o link abrir dentro do WhatsApp, toque nos três pontinhos e escolha *Abrir no navegador* antes de instalar.
+
+*3. Ative as notificações*
+Abra o app pelo ícone do lacre 30x, entre com o seu e-mail e senha e, no Início, toque em *Ativar notificações*. Assim você recebe o lembrete do dia e o desafio de cada semana.
+
+Todo dia você envia no app o print dos seus stories e, quando postar no feed, o print do post. ${fim}`;
+}
+
 async function carregarConta() {
   const r = await api('auth');
   Object.assign(st, { usuario: r.usuario, perfil: r.perfil, hoje: r.hoje, aberto: r.inscricoesAbertas, pedeCodigo: r.pedeCodigo });
@@ -82,18 +111,19 @@ function lacres(diasStories) {
 function telaEntrada() {
   const p = st.perfil || {};
   const ed = st.editando;
-  const modo = ed ? 'inscrever' : st.aberto ? st.modo : 'entrar';
+  const modo = ed ? 'inscrever' : st.convite ? st.modo : st.aberto ? st.modo : 'entrar';
+  const cv = st.convite;
   const formInscricao = `<form id="fInscricao" class="stack-cards" style="max-width:520px">
-    <label class="f" for="iNome">Nome completo<input type="text" id="iNome" required maxlength="80" autocomplete="name" value="${esc(p.nome)}"></label>
+    <label class="f" for="iNome">Nome completo<input type="text" id="iNome" required maxlength="80" autocomplete="name" value="${esc(p.nome || cv?.nome)}"></label>
     <label class="f" for="iProf">Área de atuação ou especialidade<input type="text" id="iProf" required maxlength="80" placeholder="Ex.: nutricionista esportiva" value="${esc(p.prof)}"></label>
     <label class="f" for="iIg">Instagram<input type="text" id="iIg" required maxlength="40" placeholder="@seuperfil" value="${esc(p.ig)}"></label>
-    <label class="f" for="iWa">WhatsApp<input type="tel" id="iWa" required maxlength="25" autocomplete="tel" placeholder="(11) 90000-0000" value="${esc(p.wa)}"></label>
+    <label class="f" for="iWa">WhatsApp<input type="tel" id="iWa" required maxlength="25" autocomplete="tel" placeholder="(11) 90000-0000" value="${esc(p.wa || cv?.wa)}"></label>
     <label class="f" for="iCidade">Cidade<input type="text" id="iCidade" maxlength="60" value="${esc(p.cidade)}"></label>
     <label class="f" for="iObj">O que você quer conquistar com o desafio?<textarea id="iObj" maxlength="400">${esc(p.objetivo)}</textarea></label>
     ${ed ? '' : `
     <label class="f" for="iEmail">E-mail (será o seu login)<input type="email" id="iEmail" required autocomplete="email"></label>
     <label class="f" for="iSenha">Crie uma senha<input type="password" id="iSenha" required minlength="6" autocomplete="new-password" placeholder="Pelo menos 6 caracteres"></label>
-    ${st.pedeCodigo ? '<label class="f" for="iCodigo">Código de inscrição<input type="text" id="iCodigo" required maxlength="40" autocapitalize="characters" placeholder="Enviado pela equipe Vie"></label>' : ''}
+    ${st.pedeCodigo && !cv ? '<label class="f" for="iCodigo">Código de inscrição<input type="text" id="iCodigo" required maxlength="40" autocapitalize="characters" placeholder="Enviado pela equipe Vie"></label>' : ''}
     <label class="chk" for="iOk"><input type="checkbox" id="iOk" required><span>Li as regras e firmo o compromisso de publicar stories todos os dias e 4 posts por semana durante os 30 dias.</span></label>`}
     <div class="row"><button class="btn" type="submit">${ed ? 'Salvar' : 'Selar meu compromisso'}</button>${ed ? '<button class="btn alt" type="button" id="cancelarEd">Cancelar</button>' : ''}</div>
     <p class="err" id="iMsg" role="alert"></p>
@@ -108,8 +138,10 @@ function telaEntrada() {
   return `<div class="band"><div class="wrap grid2"><div>
     <h2>${ed ? 'Editar inscrição' : modo === 'entrar' ? 'Bem-vinda de volta' : 'Sele o seu compromisso'}</h2>
     <p style="margin:12px 0 0;max-width:56ch">${ed ? 'Atualize os seus dados.' : modo === 'entrar' ? 'Entre com o e-mail e a senha da sua inscrição.' : 'São 30 dias e 30 oportunidades de aparecer. Faça a inscrição para liberar o check-in, o ranking e as regras.'}</p>
-    ${ed ? '' : `<div class="chips tabs2">${st.aberto ? `<button type="button" data-modo="inscrever" aria-pressed="${modo === 'inscrever'}">Quero me inscrever</button>` : ''}<button type="button" data-modo="entrar" aria-pressed="${modo === 'entrar'}">Já sou inscrita</button></div>`}
-    ${!st.aberto && !ed ? '<p class="note" style="margin-bottom:16px">As inscrições encerraram em 31/12.</p>' : ''}
+    ${cv && !ed ? `<div class="card hl" style="margin-top:16px"><b>Convite para ${esc(cv.nome)}</b><p style="margin-top:4px">A equipe Vie reservou o seu lugar no desafio. Preencha abaixo para confirmar.</p></div>` : ''}
+    ${st.conviteErro && !ed ? `<p class="err" style="margin-top:12px">${esc(st.conviteErro)}</p>` : ''}
+    ${ed ? '' : `<div class="chips tabs2">${st.aberto || cv ? `<button type="button" data-modo="inscrever" aria-pressed="${modo === 'inscrever'}">Quero me inscrever</button>` : ''}<button type="button" data-modo="entrar" aria-pressed="${modo === 'entrar'}">Já sou inscrita</button></div>`}
+    ${!st.aberto && !ed && !cv ? '<p class="note" style="margin-bottom:16px">As inscrições encerraram em 31/12. Recebeu um convite da Vie? Use o link do convite.</p>' : ''}
     ${modo === 'entrar' ? formLogin : formInscricao}
    </div>
    <div class="card">
@@ -312,7 +344,8 @@ function telaRegras() {
 /* ---------- Painel Vie ---------- */
 async function carregarPainel() {
   try {
-    st.painel = await api('admin');
+    const [painel, cv] = await Promise.all([api('admin'), api('admin?convites=1')]);
+    st.painel = painel; st.convites = cv.convites;
     if (!st.adminDia) st.adminDia = noDesafio(st.painel.hoje) ? st.painel.hoje : (diaDoDesafio(st.painel.hoje) < 1 ? 'aquecimento' : dataDoDia(DIAS));
     st.prints = (await api('admin?dia=' + st.adminDia)).prints;
   } catch (e) { st.painel = { erro: e.message }; }
@@ -341,6 +374,7 @@ function telaPainel() {
    <div><div class="lbl">Paradas há 2+ dias</div><div class="big">${paradas}</div></div>
    <div><div class="lbl">Prints recusados</div><div class="big">${P.recusados}</div></div>
   </div>
+  ${secaoConvites()}
   <div class="row" style="margin-bottom:12px"><h3 class="grow">Participantes e pontos</h3><button class="btn" id="aCsv">Baixar planilha</button><button class="btn alt" id="aAquec">Apagar prints de aquecimento</button></div>
   ${ps.length ? `<div class="scroll"><table><thead><tr><th>#</th><th>Nome</th><th>Instagram</th><th>WhatsApp</th><th>Pontos</th><th>Stories</th><th>Feed</th><th>Desafios</th><th>Sequência</th><th>Último print</th><th>Ações</th></tr></thead><tbody>${ps.map((p, i) => {
     const r = p.resumo || {}, alerta = parada(p);
@@ -350,6 +384,38 @@ function telaPainel() {
   <p class="note" style="margin-bottom:12px">Toque no print para ampliar. Recusar tira o print da contagem e avisa a participante para enviar outro.</p>
   ${!st.prints ? '<p class="note">Carregando…</p>' : st.prints.length ? `<div class="gal">${st.prints.map((c) => `<div class="gi ${c.recusado ? 'rej' : ''}"><a href="${img(c.arquivo)}" target="_blank" rel="noopener"><img src="${img(c.arquivo)}" alt="Print de ${esc(c.nome)}" loading="lazy"></a><div class="m"><b>${esc(c.nome)}</b><span><span class="tag t-${c.t}">${TIPOS[c.t]}</span> ${br(c.d)}</span><button data-recusar="${esc(c.id)}" data-email="${esc(c.email)}" data-r="${c.recusado ? 1 : 0}">${c.recusado ? 'Recusado · desfazer' : 'Recusar'}</button></div></div>`).join('')}</div>` : '<div class="empty">Nenhum print neste dia.</div>'}
   </div></div>`;
+}
+
+/* ---------- convites ---------- */
+const linkConvite = (token) => `${location.origin}/?convite=${token}`;
+const numeroWa = (n) => { const d = String(n || '').replace(/\D/g, ''); return d ? (d.length <= 11 ? '55' : '') + d : ''; };
+function secaoConvites() {
+  const lista = st.convites || [];
+  const pend = lista.filter((c) => !c.usadoPor).length;
+  return `<div class="card" style="margin-bottom:36px">
+   <h3>Convidar participantes</h3>
+   <p style="margin:6px 0 14px">Gere um link de inscrição exclusivo para cada participante. A mensagem já vai pronta para o WhatsApp, com o passo a passo para instalar o app no iPhone e no Android.</p>
+   <form id="fConvite" class="row" style="align-items:flex-end">
+    <label class="f grow" for="cNome">Nome<input type="text" id="cNome" required maxlength="80" placeholder="Ex.: Dra. Ana Souza"></label>
+    <label class="f grow" for="cWa">WhatsApp<input type="tel" id="cWa" maxlength="25" placeholder="(11) 90000-0000"></label>
+    <button class="btn">Gerar convite</button>
+   </form>
+   <p class="err" id="cMsg"></p>
+   ${lista.length ? `<div class="scroll" style="margin-top:18px"><table><thead><tr><th>Convidada</th><th>WhatsApp</th><th>Situação</th><th>Ações</th></tr></thead><tbody>${lista.map((c) => `<tr><td>${esc(c.nome)}</td><td>${esc(c.wa || '–')}</td><td>${c.usadoPor ? `<span class="ok">Inscrita em ${br(c.usadoEm.slice(0, 10))}</span>` : 'Aguardando inscrição'}</td><td><div class="acts">${c.usadoPor ? '' : `<button data-msg="${esc(c.token)}">Mensagem</button>`}<button data-cvapagar="${esc(c.token)}">Apagar</button></div></td></tr>`).join('')}</tbody></table></div>
+   <p class="note" style="margin-top:8px">${lista.length} ${lista.length === 1 ? 'convite' : 'convites'} · ${pend} aguardando inscrição. Cada link vale para uma inscrição.</p>` : ''}
+  </div>`;
+}
+function abrirMensagem(c) {
+  const d = caixa(`<div class="stack-cards"><h3>Convite para ${esc(c.nome)}</h3>
+   <p class="note">Confira a mensagem. Você pode editar antes de enviar.</p>
+   <label class="f" for="mTxt">Mensagem<textarea id="mTxt" style="min-height:300px;font-size:15px"></textarea></label>
+   <div class="row">${numeroWa(c.wa) ? '<a class="btn" id="mWa" target="_blank" rel="noopener">Enviar no WhatsApp</a>' : '<a class="btn" id="mWa" target="_blank" rel="noopener">Abrir no WhatsApp</a>'}<button class="btn alt" id="mCopiar">Copiar mensagem</button><button class="btn alt" data-fechar>Fechar</button></div>
+   <p class="note">Link do convite: <span style="overflow-wrap:anywhere">${esc(linkConvite(c.token))}</span></p></div>`);
+  const t = $('#mTxt', d);
+  t.value = mensagemConvite(c.nome, linkConvite(c.token));
+  const atualizar = () => { $('#mWa', d).href = `https://wa.me/${numeroWa(c.wa)}?text=${encodeURIComponent(t.value)}`; };
+  t.addEventListener('input', atualizar); atualizar();
+  $('#mCopiar', d).addEventListener('click', async () => { try { await navigator.clipboard.writeText(t.value); toast('Mensagem copiada'); } catch { t.select(); toast('Selecionei a mensagem: copie com o menu do celular'); } });
 }
 
 /* ---------- caixa de diálogo ---------- */
@@ -383,7 +449,7 @@ function ligar(rota) {
     $('#fLogin')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const b = e.submitter; b.disabled = true;
-      try { await api('auth', { metodo: 'POST', corpo: { acao: 'login', email: $('#lEmail').value, senha: $('#lSenha').value } }); await carregarConta(); render(); }
+      try { await api('auth', { metodo: 'POST', corpo: { acao: 'login', email: $('#lEmail').value, senha: $('#lSenha').value } }); st.convite = null; if (location.search) history.replaceState(null, '', '/'); await carregarConta(); render(); }
       catch (err) { $('#lMsg').textContent = err.message; b.disabled = false; }
     });
     $('#fInscricao')?.addEventListener('submit', async (e) => {
@@ -392,7 +458,7 @@ function ligar(rota) {
       const corpo = { nome: $('#iNome').value, prof: $('#iProf').value, ig: $('#iIg').value, wa: $('#iWa').value, cidade: $('#iCidade').value, objetivo: $('#iObj').value };
       try {
         if (st.editando) { await api('auth', { metodo: 'POST', corpo: { acao: 'perfil', ...corpo } }); st.editando = false; toast('Inscrição atualizada'); }
-        else { await api('auth', { metodo: 'POST', corpo: { acao: 'inscrever', ...corpo, email: $('#iEmail').value, senha: $('#iSenha').value, codigo: $('#iCodigo')?.value, aceite: $('#iOk').checked } }); toast('Compromisso selado. Bem-vinda ao desafio!'); }
+        else { await api('auth', { metodo: 'POST', corpo: { acao: 'inscrever', ...corpo, email: $('#iEmail').value, senha: $('#iSenha').value, codigo: $('#iCodigo')?.value, convite: st.convite?.token, aceite: $('#iOk').checked } }); st.convite = null; history.replaceState(null, '', '/'); toast('Compromisso selado. Bem-vinda ao desafio!'); }
         await carregarConta(); render();
       } catch (err) { $('#iMsg').textContent = err.message; b.disabled = false; }
     });
@@ -421,6 +487,22 @@ function ligar(rota) {
       try { const r = await api('admin', { metodo: 'POST', corpo: { acao: 'apagar-aquecimento' } }); toast(`${r.apagados} prints apagados`); st.painel = null; render(); }
       catch (err) { toast(err.message); }
     });
+    $('#fConvite')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const b = e.submitter; b.disabled = true;
+      try {
+        const c = await api('admin', { metodo: 'POST', corpo: { acao: 'convite-criar', nome: $('#cNome').value, wa: $('#cWa').value } });
+        st.convites = [c, ...(st.convites || [])];
+        render();
+        abrirMensagem(c);
+      } catch (err) { $('#cMsg').textContent = err.message; b.disabled = false; }
+    });
+    document.querySelectorAll('[data-msg]').forEach((b) => b.addEventListener('click', () => abrirMensagem(st.convites.find((c) => c.token === b.dataset.msg))));
+    document.querySelectorAll('[data-cvapagar]').forEach((b) => b.addEventListener('click', async () => {
+      if (b.dataset.certeza !== '1') { b.dataset.certeza = '1'; b.textContent = 'Confirmar'; return; }
+      try { await api('admin', { metodo: 'POST', corpo: { acao: 'convite-apagar', token: b.dataset.cvapagar } }); st.convites = st.convites.filter((c) => c.token !== b.dataset.cvapagar); render(); toast('Convite apagado'); }
+      catch (err) { toast(err.message); }
+    }));
     $('#aDia')?.addEventListener('change', async (e) => { st.adminDia = e.target.value; st.prints = null; render(); st.prints = (await api('admin?dia=' + st.adminDia)).prints; render(); });
     document.querySelectorAll('[data-recusar]').forEach((b) => b.addEventListener('click', async () => {
       b.disabled = true;
@@ -453,7 +535,7 @@ function ligar(rota) {
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
-carregarConta().then(render).catch((e) => {
+carregarConta().then(carregarConvite).then(render).catch((e) => {
   $('#main').innerHTML = `<div class="band"><div class="wrap"><div class="empty">${esc(e.message)}</div></div></div>`;
 });
 

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { handler, metodo, exigirAdmin, HttpError, getRedis, keys, hojeSP, hashSenha, perfilPublico } from '../lib/base.js';
+import { handler, metodo, exigirAdmin, HttpError, getRedis, keys, hojeSP, hashSenha, perfilPublico, texto, tokenValido } from '../lib/base.js';
 import { checkinsDe, recusados, atualizarResumo, apagarCheckin } from '../lib/checkins.js';
 import { ordenar } from '../public/js/regras.js';
 
@@ -11,6 +11,11 @@ export default handler(async (req, res, usuario) => {
   const hoje = hojeSP();
 
   if (req.method === 'GET') {
+    if (req.query.convites) {
+      const h = (await redis.hgetall(keys.convites)) || {};
+      const convites = Object.entries(h).map(([token, c]) => ({ token, ...c })).sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+      return res.status(200).json({ convites });
+    }
     if (req.query.dia) {
       const dia = String(req.query.dia);
       if (!/^(\d{4}-\d{2}-\d{2}|aquecimento)$/.test(dia)) throw new HttpError(400, 'Dia inválido.');
@@ -35,6 +40,22 @@ export default handler(async (req, res, usuario) => {
       if (corpo.acao === 'recusar') await redis.hset(keys.recusados, { [c.id]: Date.now() });
       else await redis.hdel(keys.recusados, c.id);
       await atualizarResumo(email);
+      return res.status(200).json({ ok: true });
+    }
+
+    case 'convite-criar': {
+      const nome = texto(corpo.nome, 80);
+      const wa = texto(corpo.wa, 25);
+      if (!nome) throw new HttpError(400, 'Informe o nome da participante.');
+      const token = crypto.randomBytes(16).toString('hex');
+      const convite = { nome, wa, criadoEm: new Date().toISOString() };
+      await redis.hset(keys.convites, { [token]: convite });
+      return res.status(200).json({ token, ...convite });
+    }
+
+    case 'convite-apagar': {
+      if (!tokenValido(corpo.token)) throw new HttpError(400, 'Convite inválido.');
+      await redis.hdel(keys.convites, corpo.token);
       return res.status(200).json({ ok: true });
     }
 

@@ -1,5 +1,5 @@
 import {
-  handler, metodo, HttpError, getRedis, keys, buscarConta, criarSessao, encerrarSessao,
+  handler, metodo, HttpError, getRedis, keys, buscarConta, criarSessao, encerrarSessao, tokenValido,
   conferirSenha, hashSenha, iguaisSeguro, emailAdmin, normalizarEmail, perfilPublico, texto, hojeSP,
 } from '../lib/base.js';
 import { FIM_INSCRICOES } from '../public/js/regras.js';
@@ -10,6 +10,11 @@ const MAX_TENTATIVAS = 8;
 export default handler(async (req, res, usuario) => {
   metodo(req, 'GET', 'POST');
   const redis = getRedis();
+
+  if (req.method === 'GET' && req.query.convite) {
+    const c = await conviteValido(req.query.convite);
+    return res.status(200).json({ nome: c.nome, wa: c.wa });
+  }
 
   if (req.method === 'GET') {
     const inscricoesAbertas = hojeSP() <= FIM_INSCRICOES;
@@ -38,8 +43,10 @@ export default handler(async (req, res, usuario) => {
     }
 
     case 'inscrever': {
-      if (hojeSP() > FIM_INSCRICOES) throw new HttpError(400, 'As inscrições encerraram em 31/12.');
-      if (process.env.CODIGO_INSCRICAO && !iguaisSeguro(String(corpo.codigo || '').trim().toUpperCase(), process.env.CODIGO_INSCRICAO.trim().toUpperCase())) {
+      // Com convite da equipe Vie: vale mesmo sem código e depois do fim das inscrições.
+      const convite = corpo.convite ? await conviteValido(corpo.convite) : null;
+      if (!convite && hojeSP() > FIM_INSCRICOES) throw new HttpError(400, 'As inscrições encerraram em 31/12.');
+      if (!convite && process.env.CODIGO_INSCRICAO && !iguaisSeguro(String(corpo.codigo || '').trim().toUpperCase(), process.env.CODIGO_INSCRICAO.trim().toUpperCase())) {
         throw new HttpError(400, 'Código de inscrição incorreto. Peça o código à equipe Vie.');
       }
       const email = normalizarEmail(corpo.email);
@@ -51,6 +58,7 @@ export default handler(async (req, res, usuario) => {
       const p = dadosDoPerfil(corpo);
       if (!p.nome || !p.prof || !p.ig || !p.wa) throw new HttpError(400, 'Preencha nome, área, Instagram e WhatsApp.');
       await redis.hset(keys.participantes, { [email]: { email, ...p, criadoEm: new Date().toISOString(), ...hashSenha(corpo.senha) } });
+      if (convite) await redis.hset(keys.convites, { [corpo.convite]: { ...convite, usadoPor: email, usadoEm: new Date().toISOString() } });
       await criarSessao(res, email);
       return res.status(200).json({ ok: true });
     }
@@ -81,6 +89,14 @@ export default handler(async (req, res, usuario) => {
       throw new HttpError(400, 'Ação desconhecida.');
   }
 }, { publico: true });
+
+async function conviteValido(token) {
+  if (!tokenValido(token)) throw new HttpError(404, 'Convite inválido.');
+  const c = await getRedis().hget(keys.convites, token);
+  if (!c) throw new HttpError(404, 'Este convite não existe mais. Peça um novo à equipe Vie.');
+  if (c.usadoPor) throw new HttpError(400, 'Este convite já foi usado. Se a inscrição é sua, toque em Já sou inscrita.');
+  return c;
+}
 
 function dadosDoPerfil(c) {
   let ig = texto(c.ig, 40).replace(/^@+/, '').replace(/\s/g, '');

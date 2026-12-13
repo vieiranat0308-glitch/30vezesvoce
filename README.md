@@ -31,6 +31,16 @@ Domínio próprio (opcional): *Settings → Domains*, por exemplo `desafio.vieco
 - No celular: instale o app (iPhone: Safari → Compartilhar → Adicionar à Tela de Início; Android: Chrome → Instalar app) e toque em **Ativar notificações** → **Enviar teste**.
 - O lembrete diário aparece em *Settings → Cron Jobs* (todo dia às 18h de Brasília).
 
+## Convites
+
+No Painel Vie, em **Convidar participantes**, informe nome e WhatsApp e toque em **Gerar convite**. Sai um link exclusivo e uma mensagem pronta para o WhatsApp, com:
+
+1. o link de inscrição (nome e WhatsApp já vêm preenchidos);
+2. o passo a passo para instalar o app no iPhone (Safari) e no Android (Chrome);
+3. como ativar as notificações.
+
+Cada link vale para uma inscrição e funciona mesmo sem o `CODIGO_INSCRICAO` e depois de 31/12. A lista mostra quem já se inscreveu e quem ainda não; dá para reenviar a mensagem ou apagar o convite.
+
 ## Regras e pontos
 
 Tudo fica em `public/js/regras.js` (datas, pontos, desafios das semanas):
