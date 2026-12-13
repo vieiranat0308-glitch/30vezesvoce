@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Desafio Vie 30 vezes você</title>
+<meta name="description" content="Desafio Vie 30 vezes você: 30 dias de conteúdo para profissionais da saúde. Inscrição, check-in diário com print, ranking e regras.">
+<meta name="theme-color" content="#7E2C2E">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" href="/img/app-192.png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Desafio Vie">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Italiana&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/estilo.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <defs>
+  <radialGradient id="wax" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#b3603a"/><stop offset="1" stop-color="#6f2e15"/></radialGradient>
+  <symbol id="seal" viewBox="0 0 100 100"><path id="blob" fill="url(#wax)" stroke="#4a1d0c" stroke-width=".8"/><circle cx="50" cy="50" r="33" fill="none" stroke="#5b2410" stroke-opacity=".55" stroke-width="2.2"/><circle cx="50.6" cy="50.8" r="33" fill="none" stroke="#e7a07a" stroke-opacity=".35" stroke-width="1"/></symbol>
+  <symbol id="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="2"/></symbol>
+ </defs>
+</svg>
+
+<header class="band">
+ <div class="wrap">
+  <svg class="hero-seal" viewBox="0 0 100 100" role="img" aria-label="Lacre 30x"><use href="#seal"/><text x="50" y="59" text-anchor="middle" font-family="DM Serif Display, Georgia, serif" font-style="italic" font-size="27" fill="#5e2511">30x</text><text x="50.6" y="58.4" text-anchor="middle" font-family="DM Serif Display, Georgia, serif" font-style="italic" font-size="27" fill="#d98a60" fill-opacity=".5">30x</text></svg>
+  <div class="lock">
+   <div class="kick">DESAFIO VIE</div>
+   <h1>30 vezes você</h1>
+   <p>30 dias de conteúdo, de 01 a 30 de janeiro de 2027.</p>
+  </div>
+  <div><div class="count" id="hdCount"></div><div id="hdHello" style="opacity:.85"></div></div>
+ </div>
+</header>
+
+<nav aria-label="Seções"><div class="wrap" id="nav"></div></nav>
+
+<main id="main"><div class="band"><div class="wrap"><p class="note">Carregando…</p></div></div></main>
+
+<footer class="foot" id="foot" hidden><span>Desafio Vie · Vie Company</span><span id="footActs"></span></footer>
+
+<div class="toast" id="toast" role="status"></div>
+<dialog id="dlg"></dialog>
+
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>

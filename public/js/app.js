@@ -1,0 +1,466 @@
+import { api } from './api.js';
+import * as push from './push.js';
+import {
+  DIAS, PTS, TIPOS, SEMANAS, FIM_INSCRICOES, br, diaDoDesafio, noDesafio, semanaDe, metaFeed, dataDoDia, pontuar, sequencia,
+} from './regras.js';
+
+/* ---------- utilidades ---------- */
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const initials = (n) => (n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+const img = (id) => '/api/checkin?img=' + encodeURIComponent(id);
+const toast = (m) => { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => (t.style.display = 'none'), 3200); };
+const semanaAtual = () => Math.min(Math.max(semanaDe(st.hoje), 1), 5);
+
+{ let d = ''; for (let i = 0; i <= 60; i++) { const a = (i / 60) * Math.PI * 2, r = 44 * (1 + 0.035 * Math.sin(7 * a) + 0.025 * Math.sin(3 * a + 1) + 0.015 * Math.sin(13 * a + 2)); d += (i ? 'L' : 'M') + (50 + r * Math.cos(a)).toFixed(2) + ' ' + (50 + r * Math.sin(a)).toFixed(2); } $('#blob').setAttribute('d', d + 'Z'); }
+
+/* ---------- estado ---------- */
+const st = { usuario: null, perfil: null, hoje: null, ontem: null, checkins: [], aberto: true, pedeCodigo: false, modo: 'inscrever', editando: false, dia: 'hoje', adminDia: null, ranking: null, painel: null, prints: null };
+const ehAdmin = () => st.usuario?.role === 'admin';
+const ehParticipante = () => st.usuario?.role === 'participante';
+
+/* ---------- carregar ---------- */
+async function carregarConta() {
+  const r = await api('auth');
+  Object.assign(st, { usuario: r.usuario, perfil: r.perfil, hoje: r.hoje, aberto: r.inscricoesAbertas, pedeCodigo: r.pedeCodigo });
+  if (ehParticipante()) await carregarCheckins();
+}
+async function carregarCheckins() {
+  const r = await api('checkin');
+  Object.assign(st, { checkins: r.checkins, hoje: r.hoje, ontem: r.ontem });
+}
+
+/* ---------- cabeçalho e menu ---------- */
+function cabecalho() {
+  const i = diaDoDesafio(st.hoje);
+  $('#hdCount').textContent = i < 1 ? `Começa em ${1 - i} ${1 - i === 1 ? 'dia' : 'dias'}` : i <= DIAS ? `Dia ${i} de ${DIAS}` : 'Desafio encerrado';
+  $('#hdHello').textContent = st.usuario ? 'Olá, ' + st.usuario.nome.split(' ')[0] : '';
+  const abas = !st.usuario ? [['inicio', 'Início']]
+    : ehAdmin() ? [['painel', 'Painel Vie'], ['ranking', 'Ranking'], ['regras', 'Regras']]
+    : [['inicio', 'Início'], ['checkin', 'Check-in do dia'], ['ranking', 'Ranking'], ['regras', 'Regras']];
+  const atual = rotaAtual();
+  $('#nav').innerHTML = abas.map(([h, t]) => `<a href="#${h}" ${h === atual ? 'aria-current="page"' : ''}>${t}</a>`).join('');
+  $('#foot').hidden = !st.usuario;
+  $('#footActs').innerHTML = st.usuario ? `${ehParticipante() ? '<button class="linkbtn" id="trocarSenha">Trocar senha</button> · ' : ''}<button class="linkbtn" id="sair">Sair</button>` : '';
+}
+
+function rotaAtual() {
+  const h = location.hash.slice(1);
+  if (!st.usuario) return 'inicio';
+  const ok = ehAdmin() ? ['painel', 'ranking', 'regras'] : ['inicio', 'checkin', 'ranking', 'regras'];
+  return ok.includes(h) ? h : ok[0];
+}
+
+async function render() {
+  cabecalho();
+  const r = rotaAtual();
+  const m = $('#main');
+  if (r === 'inicio') m.innerHTML = st.usuario && !st.editando ? telaInicio() : telaEntrada();
+  if (r === 'checkin') m.innerHTML = telaCheckin();
+  if (r === 'regras') m.innerHTML = telaRegras();
+  if (r === 'ranking') { m.innerHTML = telaRanking(); if (!st.ranking) carregarRanking(); }
+  if (r === 'painel') { m.innerHTML = telaPainel(); if (!st.painel) carregarPainel(); }
+  ligar(r);
+}
+addEventListener('hashchange', async () => { st.dia = 'hoje'; st.ranking = null; st.painel = null; render(); scrollTo(0, 0); if (ehParticipante() && ['inicio', 'checkin'].includes(rotaAtual())) { await carregarCheckins().catch(() => {}); render(); } });
+
+/* ---------- mapa de lacres ---------- */
+function lacres(diasStories) {
+  const feitos = new Set(diasStories), cel = [];
+  for (let i = 1; i <= DIAS; i++) {
+    const d = dataDoDia(i);
+    let cls = 'fut', ic = '<svg><use href="#ring"/></svg>';
+    if (feitos.has(d)) { cls = 'done'; ic = `<svg${d === st.hoje ? ' class="stamp"' : ''}><use href="#seal"/></svg>`; }
+    else if (d === st.hoje) cls = 'today';
+    else if (d < st.hoje) cls = 'miss';
+    cel.push(`<div class="${cls}" title="${br(d)}">${ic}<span>${i}</span></div>`);
+  }
+  return `<div class="seals">${cel.join('')}</div>`;
+}
+
+/* ---------- Início: inscrição e login ---------- */
+function telaEntrada() {
+  const p = st.perfil || {};
+  const ed = st.editando;
+  const modo = ed ? 'inscrever' : st.aberto ? st.modo : 'entrar';
+  const formInscricao = `<form id="fInscricao" class="stack-cards" style="max-width:520px">
+    <label class="f" for="iNome">Nome completo<input type="text" id="iNome" required maxlength="80" autocomplete="name" value="${esc(p.nome)}"></label>
+    <label class="f" for="iProf">Área de atuação ou especialidade<input type="text" id="iProf" required maxlength="80" placeholder="Ex.: nutricionista esportiva" value="${esc(p.prof)}"></label>
+    <label class="f" for="iIg">Instagram<input type="text" id="iIg" required maxlength="40" placeholder="@seuperfil" value="${esc(p.ig)}"></label>
+    <label class="f" for="iWa">WhatsApp<input type="tel" id="iWa" required maxlength="25" autocomplete="tel" placeholder="(11) 90000-0000" value="${esc(p.wa)}"></label>
+    <label class="f" for="iCidade">Cidade<input type="text" id="iCidade" maxlength="60" value="${esc(p.cidade)}"></label>
+    <label class="f" for="iObj">O que você quer conquistar com o desafio?<textarea id="iObj" maxlength="400">${esc(p.objetivo)}</textarea></label>
+    ${ed ? '' : `
+    <label class="f" for="iEmail">E-mail (será o seu login)<input type="email" id="iEmail" required autocomplete="email"></label>
+    <label class="f" for="iSenha">Crie uma senha<input type="password" id="iSenha" required minlength="6" autocomplete="new-password" placeholder="Pelo menos 6 caracteres"></label>
+    ${st.pedeCodigo ? '<label class="f" for="iCodigo">Código de inscrição<input type="text" id="iCodigo" required maxlength="40" autocapitalize="characters" placeholder="Enviado pela equipe Vie"></label>' : ''}
+    <label class="chk" for="iOk"><input type="checkbox" id="iOk" required><span>Li as regras e firmo o compromisso de publicar stories todos os dias e 4 posts por semana durante os 30 dias.</span></label>`}
+    <div class="row"><button class="btn" type="submit">${ed ? 'Salvar' : 'Selar meu compromisso'}</button>${ed ? '<button class="btn alt" type="button" id="cancelarEd">Cancelar</button>' : ''}</div>
+    <p class="err" id="iMsg" role="alert"></p>
+  </form>`;
+  const formLogin = `<form id="fLogin" class="stack-cards" style="max-width:520px">
+    <label class="f" for="lEmail">E-mail<input type="email" id="lEmail" required autocomplete="email"></label>
+    <label class="f" for="lSenha">Senha<input type="password" id="lSenha" required autocomplete="current-password"></label>
+    <div><button class="btn" type="submit">Entrar</button></div>
+    <p class="note">Esqueceu a senha? Fale com a equipe Vie, que gera uma nova para você.</p>
+    <p class="err" id="lMsg" role="alert"></p>
+  </form>`;
+  return `<div class="band"><div class="wrap grid2"><div>
+    <h2>${ed ? 'Editar inscrição' : modo === 'entrar' ? 'Bem-vinda de volta' : 'Sele o seu compromisso'}</h2>
+    <p style="margin:12px 0 0;max-width:56ch">${ed ? 'Atualize os seus dados.' : modo === 'entrar' ? 'Entre com o e-mail e a senha da sua inscrição.' : 'São 30 dias e 30 oportunidades de aparecer. Faça a inscrição para liberar o check-in, o ranking e as regras.'}</p>
+    ${ed ? '' : `<div class="chips tabs2">${st.aberto ? `<button type="button" data-modo="inscrever" aria-pressed="${modo === 'inscrever'}">Quero me inscrever</button>` : ''}<button type="button" data-modo="entrar" aria-pressed="${modo === 'entrar'}">Já sou inscrita</button></div>`}
+    ${!st.aberto && !ed ? '<p class="note" style="margin-bottom:16px">As inscrições encerraram em 31/12.</p>' : ''}
+    ${modo === 'entrar' ? formLogin : formInscricao}
+   </div>
+   <div class="card">
+    <h3>O que você assume</h3>
+    <div class="goals"><div><b>1+</b><span class="lbl">Stories por dia</span></div><div><b>4</b><span class="lbl">Posts no feed por semana</span></div></div>
+    <p style="margin-top:16px">E toda semana um desafio extra que vale pontos a mais. Todo dia você envia aqui o print dos stories e, quando postar no feed, o print do post.</p>
+    <div class="tl" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+     <div><b>31/12</b><span class="lbl">Último dia de inscrição</span></div>
+     <div><b>01/01</b><span class="lbl">Começa o desafio</span></div>
+    </div>
+   </div></div></div>`;
+}
+
+/* ---------- Início: participante ---------- */
+function telaInicio() {
+  const p = st.perfil || {};
+  const r = pontuar(st.checkins);
+  const pre = diaDoDesafio(st.hoje) < 1;
+  const storyHoje = st.checkins.some((c) => c.t === 'story' && c.d === st.hoje && !c.recusado);
+  const recusado = st.checkins.some((c) => c.recusado && (c.d === st.hoje || c.d === st.ontem));
+  return `<div class="band"><div class="wrap grid2">
+  <div>
+   <h2>Seu mês em lacres</h2>
+   <p class="note" style="margin-top:8px">Cada dia com o print dos stories enviado vira um lacre. A meta é selar os 30.</p>
+   ${lacres(r.diasStories)}
+   <div class="legend"><span>Tracejado: hoje</span><span>Riscado: dia sem stories</span>${!pre ? `<span>Sequência atual: ${sequencia(r.diasStories, st.hoje)} ${sequencia(r.diasStories, st.hoje) === 1 ? 'dia' : 'dias'}</span>` : ''}</div>
+  </div>
+  <div class="stack-cards">
+   <div class="card hl"><div class="lbl">${pre ? 'Aquecimento' : 'Hoje'}</div>
+    <p style="margin:6px 0 14px;font-size:18px">${pre ? 'O desafio começa em 01/01. Até lá, teste o envio de prints: eles aparecem como aquecimento e não contam.' : recusado ? 'Um print seu foi recusado pela equipe Vie. Envie outro no check-in.' : storyToday(storyHoje)}</p>
+    <a class="btn cr" href="#checkin">Ir para o check-in do dia</a>
+   </div>
+   <div class="card" id="cardPush">
+    <h3>Notificações</h3>
+    <p style="margin:8px 0 12px">Receba um lembrete no fim da tarde se ainda faltar o print dos stories, e o aviso do desafio de cada semana.</p>
+    <div id="pushArea"><p class="note">Verificando este aparelho…</p></div>
+   </div>
+   <div class="card">
+    <div class="row"><h3 class="grow">Sua inscrição</h3><button class="btn alt" id="editar">Editar</button></div>
+    <dl class="info">
+     <dt>Nome</dt><dd>${esc(p.nome)}</dd><dt>Área</dt><dd>${esc(p.prof || '–')}</dd><dt>Instagram</dt><dd>${esc(p.ig || '–')}</dd>
+     <dt>WhatsApp</dt><dd>${esc(p.wa || '–')}</dd><dt>Cidade</dt><dd>${esc(p.cidade || '–')}</dd><dt>Objetivo</dt><dd>${esc(p.objetivo || '–')}</dd><dt>E-mail</dt><dd>${esc(p.email)}</dd>
+    </dl>
+    <p class="note" style="margin-top:12px">Seus dados de contato ficam visíveis só para você e para a equipe Vie.</p>
+   </div>
+  </div></div></div>`;
+}
+const storyToday = (ok) => (ok ? 'Os stories de hoje já estão selados. Postou no feed? Envie o print também.' : 'Falta enviar o print dos stories de hoje.');
+
+async function areaPush() {
+  const el = $('#pushArea');
+  if (!el) return;
+  const s = await push.situacao().catch(() => 'sem-suporte');
+  const passosIphone = `<ol class="steps"><li>Abra este site no <b>Safari</b>.</li><li>Toque em <b>Compartilhar</b> (o quadrado com a seta) na barra de baixo.</li><li>Toque em <b>Adicionar à Tela de Início</b> e depois em <b>Adicionar</b>.</li><li>Abra o desafio pelo ícone novo e toque em <b>Ativar notificações</b>.</li></ol>`;
+  if (s === 'ativo') el.innerHTML = `<div class="row"><span class="status on">Ativadas neste aparelho</span><button class="btn alt" id="pTestar">Enviar teste</button><button class="linkbtn" id="pDesligar">Desativar</button></div>`;
+  else if (s === 'desligado') el.innerHTML = `<button class="btn" id="pAtivar">Ativar notificações</button>`;
+  else el.innerHTML = `<p>${esc(push.MOTIVOS[s])}</p>${s === 'instalar' ? passosIphone : ''}`;
+  el.insertAdjacentHTML('beforeend', '<p class="note" id="pMsg" style="margin-top:10px"></p><p class="note" style="margin-top:6px">Prefere pela agenda? <button class="linkbtn" id="pAgenda">Adicionar lembretes à agenda</button></p>');
+  $('#pAtivar')?.addEventListener('click', () => {
+    push.ativar().then(() => { toast('Notificações ativadas'); areaPush(); }).catch((e) => { $('#pMsg').textContent = e.message; });
+  });
+  $('#pTestar')?.addEventListener('click', () => push.testar().then(() => toast('Teste enviado')).catch((e) => { $('#pMsg').textContent = e.message; }));
+  $('#pDesligar')?.addEventListener('click', () => push.desativar().then(areaPush));
+  $('#pAgenda').addEventListener('click', baixarAgenda);
+}
+
+function baixarAgenda() {
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+  const ev = (id, data, hora, titulo, desc, regra) => ['BEGIN:VEVENT', `UID:${id}@desafio-vie`, `DTSTAMP:${stamp}`, `DTSTART:${data}T${hora}00`, 'DURATION:PT15M', regra || '', `SUMMARY:${titulo}`, `DESCRIPTION:${desc}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${titulo}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT'].filter(Boolean).join('\r\n');
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Vie Company//Desafio 30x//PT', 'CALSCALE:GREGORIAN',
+    ev('diario', '20270101', '1900', 'Desafio Vie: stories de hoje', `Publique seus stories e envie o print em ${location.host}`, 'RRULE:FREQ=DAILY;COUNT=30'),
+    ...SEMANAS.slice(0, 4).map((s, i) => ev('semana' + s.n, dataDoDia(i * 7 + 1).replace(/-/g, ''), '0900', `Desafio Vie: desafio da semana ${s.n}`, s.texto.replace(/[,;]/g, ' '))),
+    'END:VCALENDAR'].join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+  a.download = 'desafio-vie-lembretes.ics';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast('Abra o arquivo baixado e toque em Adicionar');
+}
+
+/* ---------- Check-in ---------- */
+function telaCheckin() {
+  const i = diaDoDesafio(st.hoje);
+  if (i > DIAS + 1) return '<div class="band"><div class="wrap"><h2>Selado o compromisso.</h2><p style="margin-top:10px">O desafio terminou em 30/01. Veja a ordem final no ranking.</p></div></div>';
+  const podeOntem = diaDoDesafio(st.ontem) <= DIAS;
+  if (st.dia === 'ontem' && !podeOntem) st.dia = 'hoje';
+  if (i > DIAS) st.dia = 'ontem';
+  const d = st.dia === 'ontem' ? st.ontem : st.hoje;
+  const doDia = st.checkins.filter((c) => c.d === d);
+  const aquecimento = !noDesafio(d);
+  const w = aquecimento ? 1 : semanaDe(d), sem = SEMANAS[w - 1], meta = metaFeed(w);
+  const feedsSemana = aquecimento ? 0 : st.checkins.filter((c) => c.t === 'feed' && noDesafio(c.d) && semanaDe(c.d) === w && !c.recusado).length;
+  const desafioFeito = !aquecimento && st.checkins.some((c) => c.t === 'desafio' && noDesafio(c.d) && semanaDe(c.d) === w && !c.recusado);
+  const temStory = doDia.some((c) => c.t === 'story' && !c.recusado);
+  const prints = (t) => {
+    const xs = doDia.filter((c) => c.t === t);
+    return xs.length ? `<div class="prints">${xs.map((c) => `<div class="pr"><img src="${img(c.arquivo)}" alt="Print ${TIPOS[c.t]}" loading="lazy"><button data-apagar="${esc(c.id)}" aria-label="Apagar print">×</button><span class="st ${c.recusado ? 'no' : ''}">${c.recusado ? 'Recusado: envie outro' : 'Enviado'}</span></div>`).join('')}</div>` : '';
+  };
+  const envio = (t, rotulo, dica) => `<label class="drop" for="up-${t}"><input type="file" id="up-${t}" accept="image/*" data-enviar="${t}">${rotulo}<small>${dica}</small></label>`;
+  return `<div class="band"><div class="wrap">
+   <div class="row"><h2 class="grow">Check-in do dia</h2><div class="chips">
+    ${i <= DIAS ? `<button type="button" data-dia="hoje" aria-pressed="${st.dia === 'hoje'}">Hoje, ${br(st.hoje)}</button>` : ''}
+    ${podeOntem ? `<button type="button" data-dia="ontem" aria-pressed="${st.dia === 'ontem'}">Ontem, ${br(st.ontem)}</button>` : ''}
+   </div></div>
+   <p class="note" style="margin-top:8px">${aquecimento ? 'Aquecimento: prints enviados antes de 01/01 não contam para o ranking.' : `Dia ${diaDoDesafio(d)} de ${DIAS} · semana ${w}`}</p>
+   <div class="slots">
+    <div class="slot"><h3>Stories <span class="${temStory ? 'ok' : 'note'}" style="font-family:Inter;font-size:15px">${temStory ? 'Dia selado' : 'Obrigatório todo dia'}</span></h3>
+     ${prints('story')}${envio('story', temStory ? 'Enviar outro print dos stories' : 'Enviar print dos stories', 'Um print que mostre os stories publicados neste dia')}</div>
+    <div class="slot"><h3>Feed <span class="note" style="font-family:Inter;font-size:15px">${aquecimento ? '4 por semana' : `${feedsSemana} de ${meta} nesta semana`}</span></h3>
+     ${aquecimento ? '' : `<div class="bar" style="margin-top:0"><i style="width:${Math.min(100, (feedsSemana / meta) * 100)}%"></i></div>`}
+     ${prints('feed')}${envio('feed', 'Enviar print do post no feed', 'Um print para cada post publicado neste dia')}</div>
+    ${!aquecimento && w <= 4 ? `<div class="slot full"><h3>Desafio da semana ${w} <span class="${desafioFeito ? 'ok' : 'note'}" style="font-family:Inter;font-size:15px">${desafioFeito ? 'Concluído' : 'Vale pontos a mais'}</span></h3>
+     <p style="font-weight:600">${esc(sem.texto)}</p>${sem.obs ? `<p class="note">${esc(sem.obs)}</p>` : ''}
+     ${prints('desafio')}${desafioFeito ? (doDia.some((c) => c.t === 'desafio') ? '' : '<p class="ok">Você já enviou o desafio desta semana.</p>') : envio('desafio', 'Enviar print do desafio', 'Print da publicação que cumpre o desafio')}</div>` : ''}
+   </div>
+   <p class="err" id="upMsg" role="alert" style="margin-top:14px"></p>
+  </div></div>`;
+}
+
+async function reduzir(arquivo) {
+  const b = await createImageBitmap(arquivo);
+  const k = Math.min(1, 1440 / Math.max(b.width, b.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(b.width * k); c.height = Math.round(b.height * k);
+  c.getContext('2d').drawImage(b, 0, 0, c.width, c.height);
+  return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.82));
+}
+
+async function enviar(tipo, arquivo) {
+  if (!arquivo) return;
+  const msg = $('#upMsg');
+  msg.className = 'note'; msg.textContent = 'Enviando print…';
+  try {
+    const blob = await reduzir(arquivo).catch(() => arquivo);
+    if (blob.size > 4 * 1024 * 1024) throw new Error('A imagem é grande demais. Tente um print em vez de uma foto.');
+    await api(`checkin?tipo=${tipo}&quando=${st.dia}`, { metodo: 'POST', bruto: blob, tipo: blob.type || 'image/jpeg' });
+    await carregarCheckins();
+    render();
+    toast(tipo === 'story' ? 'Stories selados' : tipo === 'feed' ? 'Post no feed registrado' : 'Desafio da semana enviado');
+  } catch (e) { msg.className = 'err'; msg.textContent = e.message; }
+}
+
+/* ---------- Ranking ---------- */
+async function carregarRanking() {
+  try { st.ranking = await api('ranking'); } catch (e) { st.ranking = { erro: e.message }; }
+  if (rotaAtual() === 'ranking') render();
+}
+function telaRanking() {
+  const r = st.ranking;
+  const topo = `<div class="band"><div class="wrap"><h2>Ranking</h2><p class="note" style="margin-top:8px">A ordem muda a cada print enviado. Quem mantém a constância sobe.</p>`;
+  if (!r) return topo + '<p class="note" style="margin-top:20px">Carregando…</p></div></div>';
+  if (r.erro) return topo + `<div class="empty" style="margin-top:20px">${esc(r.erro)}</div></div></div>`;
+  if (!r.lista.length) return topo + '<div class="empty" style="margin-top:20px">Ninguém se inscreveu ainda.</div></div></div>';
+  const adm = ehAdmin();
+  const linha = (p, pos) => `<li class="${p.eu ? 'me' : ''}"><span class="pos">${pos}</span><span class="av">${esc(initials(p.nome))}</span><span><b>${esc(p.nome)}${p.eu ? ' (você)' : ''}</b><small>${esc([p.prof, p.ig].filter(Boolean).join(' · '))}</small>${adm ? `<small>${p.stories} dias de stories · ${p.feeds} posts · ${p.desafios} desafios · sequência ${p.sequencia}</small>` : ''}</span><span class="pts">${adm ? p.pts : ''}</span></li>`;
+  if (!r.comecou && !adm) return topo + `<div class="card" style="margin:20px 0;max-width:760px"><p>O ranking começa a contar em 01/01. Estas são as ${r.lista.length} participantes já inscritas.</p></div><ol class="rk">${r.lista.map((p) => linha(p, '')).join('')}</ol></div></div>`;
+  const top = r.lista.slice(0, 3), ordem = [1, 0, 2].filter((i) => top[i]);
+  return topo + `<div class="podium">${ordem.map((i) => `<div class="p${i + 1}"><div class="nm">${esc(top[i].nome)}</div><div class="col"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#seal"/></svg><div class="big" style="font-size:30px">${i + 1}º</div>${adm ? `<div>${top[i].pts} pts</div>` : ''}</div></div>`).join('')}</div>
+   <ol class="rk">${r.lista.map((p, i) => linha(p, i + 1)).join('')}</ol></div></div>`;
+}
+
+/* ---------- Regras ---------- */
+function telaRegras() {
+  const w = semanaAtual(), aoVivo = noDesafio(st.hoje);
+  return `<div class="band"><div class="wrap">
+  <h2>Regras do desafio</h2>
+  <p style="max-width:68ch;margin-top:12px">O Desafio Vie 30 vezes você é um desafio de 30 dias de conteúdo para profissionais da saúde que querem sair do improviso e construir presença com constância. As metas são diárias e semanais, e toda semana chega um desafio extra que vale pontos a mais.</p>
+  <div class="tl">
+   <div><b>14/12</b><span class="lbl">Lançamento</span><p class="note">Apresentação na aula de planejamento de marketing 2027.</p></div>
+   <div><b>31/12</b><span class="lbl">Inscrições</span><p class="note">Último dia para entrar no desafio.</p></div>
+   <div><b>01/01</b><span class="lbl">Início</span><p class="note">Começam os 30 dias de conteúdo.</p></div>
+   <div><b>30/01</b><span class="lbl">Encerramento</span><p class="note">Último dia e fechamento do ranking.</p></div>
+  </div>
+  <div class="grid2" style="margin-top:40px">
+   <div>
+    <h3>Metas gerais</h3>
+    <div class="goals">
+     <div><b>1+</b><span class="lbl">Stories por dia</span><p class="note">Todos os dias, sem exceção. No mínimo um por dia.</p></div>
+     <div><b>4</b><span class="lbl">Posts no feed por semana</span><p class="note">Quatro publicações no feed a cada semana.</p></div>
+    </div>
+    <h3 style="margin-top:36px">Desafios da semana</h3>
+    <div style="margin-top:12px">${SEMANAS.slice(0, 4).map((s) => `<div class="wk ${aoVivo && s.n === w ? 'cur' : ''}"><div><b>Semana ${s.n}</b><span class="note">${s.periodo}</span></div><div><p>${esc(s.texto)}</p>${s.obs ? `<p class="note">${esc(s.obs)}</p>` : ''}</div></div>`).join('')}</div>
+   </div>
+   <div class="card">
+    <h3>Como validar</h3>
+    <ul class="rules">
+     <li>Todo dia, envie na aba Check-in do dia o <b>print dos stories</b> publicados naquele dia.</li>
+     <li>Nos dias em que postar no feed, envie também o <b>print do post</b>.</li>
+     <li>Para o desafio da semana, envie o print da publicação que cumpre o desafio.</li>
+     <li>Esqueceu? Dá para enviar o print do dia anterior até o fim do dia seguinte.</li>
+     <li>O print precisa mostrar o seu perfil e a publicação. A equipe Vie confere os prints, e um print recusado não conta para o ranking.</li>
+     <li>No desafio da semana 4, grave apenas com autorização por escrito do paciente e dentro das regras do seu conselho profissional.</li>
+     <li>O ranking fecha em 30/01. Em caso de empate, vence a maior sequência de dias com stories.</li>
+    </ul>
+   </div>
+  </div></div></div>`;
+}
+
+/* ---------- Painel Vie ---------- */
+async function carregarPainel() {
+  try {
+    st.painel = await api('admin');
+    if (!st.adminDia) st.adminDia = noDesafio(st.painel.hoje) ? st.painel.hoje : (diaDoDesafio(st.painel.hoje) < 1 ? 'aquecimento' : dataDoDia(DIAS));
+    st.prints = (await api('admin?dia=' + st.adminDia)).prints;
+  } catch (e) { st.painel = { erro: e.message }; }
+  if (rotaAtual() === 'painel') render();
+}
+function csv() {
+  const linhas = [['Posição', 'Nome', 'Área', 'Instagram', 'WhatsApp', 'Cidade', 'E-mail', 'Pontos', 'Dias de stories', 'Posts no feed', 'Desafios', 'Sequência', 'Último print', 'Inscrição', 'Objetivo']];
+  st.painel.participantes.forEach((p, i) => { const r = p.resumo || {}; linhas.push([i + 1, p.nome, p.prof, p.ig, p.wa, p.cidade, p.email, r.pts || 0, r.stories || 0, r.feeds || 0, r.desafios || 0, p.sequencia, r.ultimo ? br(r.ultimo) : '', p.criadoEm ? p.criadoEm.slice(0, 10).split('-').reverse().join('/') : '', p.objetivo]); });
+  return '﻿' + linhas.map((l) => l.map((x) => '"' + String(x ?? '').replace(/"/g, '""') + '"').join(';')).join('\r\n');
+}
+function telaPainel() {
+  const P = st.painel;
+  const topo = '<div class="band"><div class="wrap"><h2>Painel Vie</h2><p class="note" style="margin:8px 0 20px">Só a administração vê esta aba e os números. As participantes veem apenas a ordem do ranking.</p>';
+  if (!P) return topo + '<p class="note">Carregando…</p></div></div>';
+  if (P.erro) return topo + `<div class="empty">${esc(P.erro)}</div></div></div>`;
+  const hoje = P.hoje, ps = P.participantes, aoVivo = noDesafio(hoje);
+  const comStoryHoje = ps.filter((p) => (p.resumo?.diasStories || []).includes(hoje)).length;
+  const parada = (p) => { const u = p.resumo?.ultimo; const gap = u ? Math.round((Date.parse(hoje) - Date.parse(u)) / 864e5) : null; return aoVivo && (gap === null || gap >= 2) ? (gap === null ? 'Nunca enviou' : `parada há ${gap} dias`) : ''; };
+  const paradas = ps.filter((p) => parada(p)).length;
+  const dias = []; for (let i = 1; i <= DIAS; i++) dias.push(dataDoDia(i));
+  const opcoes = ['aquecimento', ...dias].map((d) => `<option value="${d}" ${d === st.adminDia ? 'selected' : ''}>${d === 'aquecimento' ? 'Aquecimento (antes de 01/01)' : `${br(d)} · dia ${diaDoDesafio(d)}`}</option>`).join('');
+  const wa = (n) => String(n || '').replace(/\D/g, '');
+  return topo + `<div class="kpis">
+   <div><div class="lbl">Inscritas</div><div class="big">${ps.length}</div></div>
+   <div><div class="lbl">Stories enviados hoje</div><div class="big">${comStoryHoje}</div></div>
+   <div><div class="lbl">Paradas há 2+ dias</div><div class="big">${paradas}</div></div>
+   <div><div class="lbl">Prints recusados</div><div class="big">${P.recusados}</div></div>
+  </div>
+  <div class="row" style="margin-bottom:12px"><h3 class="grow">Participantes e pontos</h3><button class="btn" id="aCsv">Baixar planilha</button><button class="btn alt" id="aAquec">Apagar prints de aquecimento</button></div>
+  ${ps.length ? `<div class="scroll"><table><thead><tr><th>#</th><th>Nome</th><th>Instagram</th><th>WhatsApp</th><th>Pontos</th><th>Stories</th><th>Feed</th><th>Desafios</th><th>Sequência</th><th>Último print</th><th>Ações</th></tr></thead><tbody>${ps.map((p, i) => {
+    const r = p.resumo || {}, alerta = parada(p);
+    return `<tr><td>${i + 1}</td><td>${esc(p.nome)}<br><small class="note">${esc(p.prof)}</small></td><td>${esc(p.ig)}</td><td>${wa(p.wa) ? `<a class="lnk" href="https://wa.me/${wa(p.wa).length <= 11 ? '55' : ''}${wa(p.wa)}" target="_blank" rel="noopener">${esc(p.wa)}</a>` : ''}</td><td><b>${r.pts || 0}</b></td><td>${r.stories || 0}</td><td>${r.feeds || 0}</td><td>${r.desafios || 0}</td><td>${p.sequencia}</td><td class="${alerta ? 'warn' : ''}">${r.ultimo ? br(r.ultimo) : '–'}${alerta ? ` · ${alerta}` : ''}</td><td><div class="acts"><button data-senha="${esc(p.email)}" data-nome="${esc(p.nome)}" data-wa="${esc(wa(p.wa))}">Nova senha</button><button data-excluir="${esc(p.email)}" data-nome="${esc(p.nome)}">Excluir</button></div></td></tr>`;
+  }).join('')}</tbody></table></div>` : '<div class="empty">Sem inscrições ainda.</div>'}
+  <div class="row" style="margin:36px 0 12px"><h3 class="grow">Validação dos prints</h3><label class="f" for="aDia" style="flex:0 1 260px">Dia<select id="aDia">${opcoes}</select></label></div>
+  <p class="note" style="margin-bottom:12px">Toque no print para ampliar. Recusar tira o print da contagem e avisa a participante para enviar outro.</p>
+  ${!st.prints ? '<p class="note">Carregando…</p>' : st.prints.length ? `<div class="gal">${st.prints.map((c) => `<div class="gi ${c.recusado ? 'rej' : ''}"><a href="${img(c.arquivo)}" target="_blank" rel="noopener"><img src="${img(c.arquivo)}" alt="Print de ${esc(c.nome)}" loading="lazy"></a><div class="m"><b>${esc(c.nome)}</b><span><span class="tag t-${c.t}">${TIPOS[c.t]}</span> ${br(c.d)}</span><button data-recusar="${esc(c.id)}" data-email="${esc(c.email)}" data-r="${c.recusado ? 1 : 0}">${c.recusado ? 'Recusado · desfazer' : 'Recusar'}</button></div></div>`).join('')}</div>` : '<div class="empty">Nenhum print neste dia.</div>'}
+  </div></div>`;
+}
+
+/* ---------- caixa de diálogo ---------- */
+function caixa(html) {
+  const d = $('#dlg');
+  d.innerHTML = html;
+  d.showModal();
+  d.querySelectorAll('[data-fechar]').forEach((b) => b.addEventListener('click', () => d.close()));
+  return d;
+}
+
+/* ---------- eventos ---------- */
+function ligar(rota) {
+  $('#sair')?.addEventListener('click', async () => { await api('auth', { metodo: 'POST', corpo: { acao: 'logout' } }).catch(() => {}); location.hash = ''; location.reload(); });
+  $('#trocarSenha')?.addEventListener('click', () => {
+    const d = caixa(`<form id="fSenha" class="stack-cards"><h3>Trocar senha</h3>
+      <label class="f" for="sAtual">Senha atual<input type="password" id="sAtual" required autocomplete="current-password"></label>
+      <label class="f" for="sNova">Nova senha<input type="password" id="sNova" required minlength="6" autocomplete="new-password"></label>
+      <p class="err" id="sMsg"></p><div class="row"><button class="btn">Salvar</button><button class="btn alt" type="button" data-fechar>Cancelar</button></div></form>`);
+    $('#fSenha', d).addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try { await api('auth', { metodo: 'POST', corpo: { acao: 'senha', atual: $('#sAtual').value, nova: $('#sNova').value } }); d.close(); toast('Senha trocada'); }
+      catch (err) { $('#sMsg').textContent = err.message; }
+    });
+  });
+
+  if (rota === 'inicio') {
+    document.querySelectorAll('[data-modo]').forEach((b) => b.addEventListener('click', () => { st.modo = b.dataset.modo; render(); }));
+    $('#cancelarEd')?.addEventListener('click', () => { st.editando = false; render(); });
+    $('#editar')?.addEventListener('click', () => { st.editando = true; render(); });
+    $('#fLogin')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const b = e.submitter; b.disabled = true;
+      try { await api('auth', { metodo: 'POST', corpo: { acao: 'login', email: $('#lEmail').value, senha: $('#lSenha').value } }); await carregarConta(); render(); }
+      catch (err) { $('#lMsg').textContent = err.message; b.disabled = false; }
+    });
+    $('#fInscricao')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const b = e.submitter; b.disabled = true;
+      const corpo = { nome: $('#iNome').value, prof: $('#iProf').value, ig: $('#iIg').value, wa: $('#iWa').value, cidade: $('#iCidade').value, objetivo: $('#iObj').value };
+      try {
+        if (st.editando) { await api('auth', { metodo: 'POST', corpo: { acao: 'perfil', ...corpo } }); st.editando = false; toast('Inscrição atualizada'); }
+        else { await api('auth', { metodo: 'POST', corpo: { acao: 'inscrever', ...corpo, email: $('#iEmail').value, senha: $('#iSenha').value, codigo: $('#iCodigo')?.value, aceite: $('#iOk').checked } }); toast('Compromisso selado. Bem-vinda ao desafio!'); }
+        await carregarConta(); render();
+      } catch (err) { $('#iMsg').textContent = err.message; b.disabled = false; }
+    });
+    areaPush();
+  }
+
+  if (rota === 'checkin') {
+    document.querySelectorAll('[data-dia]').forEach((b) => b.addEventListener('click', () => { st.dia = b.dataset.dia; render(); }));
+    document.querySelectorAll('[data-enviar]').forEach((inp) => inp.addEventListener('change', () => enviar(inp.dataset.enviar, inp.files[0])));
+    document.querySelectorAll('[data-apagar]').forEach((b) => b.addEventListener('click', async () => {
+      if (b.dataset.certeza !== '1') { b.dataset.certeza = '1'; b.textContent = 'Apagar?'; b.style.padding = '0 10px'; return; }
+      try { await api('checkin?id=' + encodeURIComponent(b.dataset.apagar), { metodo: 'DELETE' }); await carregarCheckins(); render(); toast('Print apagado'); }
+      catch (err) { toast(err.message); }
+    }));
+  }
+
+  if (rota === 'painel' && st.painel && !st.painel.erro) {
+    $('#aCsv')?.addEventListener('click', () => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv()], { type: 'text/csv;charset=utf-8' }));
+      a.download = `desafio-vie-${st.painel.hoje}.csv`; a.click();
+    });
+    $('#aAquec')?.addEventListener('click', async (e) => {
+      const b = e.currentTarget;
+      if (b.dataset.certeza !== '1') { b.dataset.certeza = '1'; b.textContent = 'Confirmar: apagar aquecimento'; return; }
+      try { const r = await api('admin', { metodo: 'POST', corpo: { acao: 'apagar-aquecimento' } }); toast(`${r.apagados} prints apagados`); st.painel = null; render(); }
+      catch (err) { toast(err.message); }
+    });
+    $('#aDia')?.addEventListener('change', async (e) => { st.adminDia = e.target.value; st.prints = null; render(); st.prints = (await api('admin?dia=' + st.adminDia)).prints; render(); });
+    document.querySelectorAll('[data-recusar]').forEach((b) => b.addEventListener('click', async () => {
+      b.disabled = true;
+      try { await api('admin', { metodo: 'POST', corpo: { acao: b.dataset.r === '1' ? 'aceitar' : 'recusar', id: b.dataset.recusar, email: b.dataset.email } }); st.painel = null; render(); }
+      catch (err) { toast(err.message); b.disabled = false; }
+    }));
+    document.querySelectorAll('[data-senha]').forEach((b) => b.addEventListener('click', () => {
+      const d = caixa(`<div class="stack-cards"><h3>Nova senha</h3><p>Gerar uma senha nova para <b>${esc(b.dataset.nome)}</b>? A senha antiga deixa de funcionar.</p><div class="row"><button class="btn" id="gerar">Gerar senha</button><button class="btn alt" data-fechar>Cancelar</button></div><div id="nsOut"></div></div>`);
+      $('#gerar', d).addEventListener('click', async (e) => {
+        e.currentTarget.disabled = true;
+        try {
+          const { senha } = await api('admin', { metodo: 'POST', corpo: { acao: 'nova-senha', email: b.dataset.senha } });
+          const msg = `Oi, ${b.dataset.nome.split(' ')[0]}! Sua nova senha do Desafio Vie é: ${senha}\nEntre em ${location.origin} com o seu e-mail.`;
+          $('#nsOut', d).innerHTML = `<p style="margin-top:8px">Nova senha: <b style="font-size:22px">${esc(senha)}</b></p><div class="row" style="margin-top:12px">${b.dataset.wa ? `<a class="btn" href="https://wa.me/${b.dataset.wa.length <= 11 ? '55' : ''}${b.dataset.wa}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Enviar no WhatsApp</a>` : ''}<button class="btn alt" data-fechar>Fechar</button></div>`;
+          d.querySelectorAll('[data-fechar]').forEach((x) => x.addEventListener('click', () => d.close()));
+        } catch (err) { $('#nsOut', d).textContent = err.message; }
+      });
+    }));
+    document.querySelectorAll('[data-excluir]').forEach((b) => b.addEventListener('click', () => {
+      const d = caixa(`<div class="stack-cards"><h3>Excluir participante</h3><p>Excluir <b>${esc(b.dataset.nome)}</b> do desafio? A inscrição e todos os prints dela são apagados e não dá para desfazer.</p><div class="row"><button class="btn red" id="confirmaExc">Excluir</button><button class="btn alt" data-fechar>Cancelar</button></div></div>`);
+      $('#confirmaExc', d).addEventListener('click', async () => {
+        try { await api('admin', { metodo: 'POST', corpo: { acao: 'excluir', email: b.dataset.excluir } }); d.close(); toast('Participante excluída'); st.painel = null; render(); }
+        catch (err) { toast(err.message); }
+      });
+    }));
+  }
+}
+
+/* ---------- início ---------- */
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+carregarConta().then(render).catch((e) => {
+  $('#main').innerHTML = `<div class="band"><div class="wrap"><div class="empty">${esc(e.message)}</div></div></div>`;
+});
+
+// Ao voltar para o app (celular), atualiza os prints e o status de validação.
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || !ehParticipante()) return;
+  if (document.activeElement?.closest('form')) return;
+  await carregarCheckins().catch(() => {});
+  if (['inicio', 'checkin'].includes(rotaAtual()) && !st.editando) render();
+});
