@@ -19,9 +19,10 @@ export default handler(async (req, res, usuario) => {
   if (req.method === 'GET') {
     const inscricoesAbertas = hojeSP() <= FIM_INSCRICOES;
     const pedeCodigo = !!process.env.CODIGO_INSCRICAO;
-    if (!usuario) return res.status(200).json({ usuario: null, inscricoesAbertas, pedeCodigo, hoje: hojeSP() });
+    const site = enderecoOficial();
+    if (!usuario) return res.status(200).json({ usuario: null, inscricoesAbertas, pedeCodigo, site, hoje: hojeSP() });
     const perfil = usuario.role === 'participante' ? perfilPublico(await redis.hget(keys.participantes, usuario.email)) : null;
-    return res.status(200).json({ usuario, perfil, inscricoesAbertas, pedeCodigo, hoje: hojeSP() });
+    return res.status(200).json({ usuario, perfil, inscricoesAbertas, pedeCodigo, site, hoje: hojeSP() });
   }
 
   const corpo = req.body || {};
@@ -89,6 +90,14 @@ export default handler(async (req, res, usuario) => {
       throw new HttpError(400, 'Ação desconhecida.');
   }
 }, { publico: true });
+
+// Endereço oficial do app, usado nos links de convite. SITE_URL (domínio próprio)
+// ou o domínio de produção que a Vercel informa; nunca o endereço de uma publicação.
+function enderecoOficial() {
+  const bruto = process.env.SITE_URL || process.env.VERCEL_PROJECT_PRODUCTION_URL || '';
+  if (!bruto) return '';
+  return (/^https?:\/\//.test(bruto) ? bruto : 'https://' + bruto).replace(/\/+$/, '');
+}
 
 async function conviteValido(token) {
   if (!tokenValido(token)) throw new HttpError(404, 'Convite inválido.');

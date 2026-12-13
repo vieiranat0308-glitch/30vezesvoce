@@ -15,7 +15,7 @@ const semanaAtual = () => Math.min(Math.max(semanaDe(st.hoje), 1), 5);
 { let d = ''; for (let i = 0; i <= 60; i++) { const a = (i / 60) * Math.PI * 2, r = 44 * (1 + 0.035 * Math.sin(7 * a) + 0.025 * Math.sin(3 * a + 1) + 0.015 * Math.sin(13 * a + 2)); d += (i ? 'L' : 'M') + (50 + r * Math.cos(a)).toFixed(2) + ' ' + (50 + r * Math.sin(a)).toFixed(2); } $('#blob').setAttribute('d', d + 'Z'); }
 
 /* ---------- estado ---------- */
-const st = { convite: null, conviteErro: null, novoConvite: null, convites: null, usuario: null, perfil: null, hoje: null, ontem: null, checkins: [], aberto: true, pedeCodigo: false, modo: 'inscrever', editando: false, dia: 'hoje', adminDia: null, ranking: null, painel: null, prints: null };
+const st = { site: '', convite: null, conviteErro: null, novoConvite: null, convites: null, usuario: null, perfil: null, hoje: null, ontem: null, checkins: [], aberto: true, pedeCodigo: false, modo: 'inscrever', editando: false, dia: 'hoje', adminDia: null, ranking: null, painel: null, prints: null };
 const ehAdmin = () => st.usuario?.role === 'admin';
 const ehParticipante = () => st.usuario?.role === 'participante';
 
@@ -51,7 +51,7 @@ Todo dia você envia no app o print dos seus stories e, quando postar no feed, o
 
 async function carregarConta() {
   const r = await api('auth');
-  Object.assign(st, { usuario: r.usuario, perfil: r.perfil, hoje: r.hoje, aberto: r.inscricoesAbertas, pedeCodigo: r.pedeCodigo });
+  Object.assign(st, { site: r.site || '', usuario: r.usuario, perfil: r.perfil, hoje: r.hoje, aberto: r.inscricoesAbertas, pedeCodigo: r.pedeCodigo });
   if (ehParticipante()) await carregarCheckins();
 }
 async function carregarCheckins() {
@@ -212,7 +212,7 @@ function baixarAgenda() {
   const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
   const ev = (id, data, hora, titulo, desc, regra) => ['BEGIN:VEVENT', `UID:${id}@desafio-vie`, `DTSTAMP:${stamp}`, `DTSTART:${data}T${hora}00`, 'DURATION:PT15M', regra || '', `SUMMARY:${titulo}`, `DESCRIPTION:${desc}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${titulo}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT'].filter(Boolean).join('\r\n');
   const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Vie Company//Desafio 30x//PT', 'CALSCALE:GREGORIAN',
-    ev('diario', '20270101', '1900', 'Desafio Vie: stories de hoje', `Publique seus stories e envie o print em ${location.host}`, 'RRULE:FREQ=DAILY;COUNT=30'),
+    ev('diario', '20270101', '1900', 'Desafio Vie: stories de hoje', `Publique seus stories e envie o print em ${(st.site || location.origin).replace(/^https?:\/\//, '')}`, 'RRULE:FREQ=DAILY;COUNT=30'),
     ...SEMANAS.slice(0, 4).map((s, i) => ev('semana' + s.n, dataDoDia(i * 7 + 1).replace(/-/g, ''), '0900', `Desafio Vie: desafio da semana ${s.n}`, s.texto.replace(/[,;]/g, ' '))),
     'END:VCALENDAR'].join('\r\n');
   const a = document.createElement('a');
@@ -387,7 +387,8 @@ function telaPainel() {
 }
 
 /* ---------- convites ---------- */
-const linkConvite = (token) => `${location.origin}/?convite=${token}`;
+const enderecoApp = () => st.site || location.origin;
+const linkConvite = (token) => `${enderecoApp()}/?convite=${token}`;
 const numeroWa = (n) => { const d = String(n || '').replace(/\D/g, ''); return d ? (d.length <= 11 ? '55' : '') + d : ''; };
 function secaoConvites() {
   const lista = st.convites || [];
@@ -400,6 +401,7 @@ function secaoConvites() {
     <label class="f grow" for="cWa">WhatsApp<input type="tel" id="cWa" maxlength="25" placeholder="(11) 90000-0000"></label>
     <button class="btn">Gerar convite</button>
    </form>
+   <p class="note" style="margin-top:10px">Os links dos convites usam o endereço <b>${esc(enderecoApp())}</b>.${st.site && st.site !== location.origin ? ' Você está com o painel aberto por outro endereço, mas os convites saem certos.' : ''}</p>
    <p class="err" id="cMsg"></p>
    ${lista.length ? `<div class="scroll" style="margin-top:18px"><table><thead><tr><th>Convidada</th><th>WhatsApp</th><th>Situação</th><th>Ações</th></tr></thead><tbody>${lista.map((c) => `<tr><td>${esc(c.nome)}</td><td>${esc(c.wa || '–')}</td><td>${c.usadoPor ? `<span class="ok">Inscrita em ${br(c.usadoEm.slice(0, 10))}</span>` : 'Aguardando inscrição'}</td><td><div class="acts">${c.usadoPor ? '' : `<button data-msg="${esc(c.token)}">Mensagem</button>`}<button data-cvapagar="${esc(c.token)}">Apagar</button></div></td></tr>`).join('')}</tbody></table></div>
    <p class="note" style="margin-top:8px">${lista.length} ${lista.length === 1 ? 'convite' : 'convites'} · ${pend} aguardando inscrição. Cada link vale para uma inscrição.</p>` : ''}
@@ -515,7 +517,7 @@ function ligar(rota) {
         e.currentTarget.disabled = true;
         try {
           const { senha } = await api('admin', { metodo: 'POST', corpo: { acao: 'nova-senha', email: b.dataset.senha } });
-          const msg = `Oi, ${b.dataset.nome.split(' ')[0]}! Sua nova senha do Desafio Vie é: ${senha}\nEntre em ${location.origin} com o seu e-mail.`;
+          const msg = `Oi, ${b.dataset.nome.split(' ')[0]}! Sua nova senha do Desafio Vie é: ${senha}\nEntre em ${enderecoApp()} com o seu e-mail.`;
           $('#nsOut', d).innerHTML = `<p style="margin-top:8px">Nova senha: <b style="font-size:22px">${esc(senha)}</b></p><div class="row" style="margin-top:12px">${b.dataset.wa ? `<a class="btn" href="https://wa.me/${b.dataset.wa.length <= 11 ? '55' : ''}${b.dataset.wa}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Enviar no WhatsApp</a>` : ''}<button class="btn alt" data-fechar>Fechar</button></div>`;
           d.querySelectorAll('[data-fechar]').forEach((x) => x.addEventListener('click', () => d.close()));
         } catch (err) { $('#nsOut', d).textContent = err.message; }

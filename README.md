@@ -18,6 +18,7 @@ Roda nos planos gratuitos da Vercel (site + funções), Upstash Redis (dados) e 
    - `ADMIN_PASSWORD`: senha forte da administração.
    - `ADMIN_NOME`: nome que aparece no app (ex.: Natalia).
    - `CODIGO_INSCRICAO` (opcional): se preenchida, só se inscreve quem digitar este código (ex.: VIE30X). Sem ela, qualquer pessoa com o link se inscreve.
+   - `SITE_URL` (opcional): endereço oficial usado nos links de convite, por exemplo `https://desafio.viecompany.com.br`. Sem ela, o app usa o domínio de produção da Vercel (o mais curto, nunca o endereço de uma publicação).
    - `CRON_SECRET` (opcional): protege o lembrete diário.
 6. **Redeploy** (*Deployments → ⋯ → Redeploy*) para as variáveis valerem.
 7. Abra o site, toque em **Já sou inscrita** e entre com `ADMIN_EMAIL` / `ADMIN_PASSWORD`: aparece o Painel Vie.
