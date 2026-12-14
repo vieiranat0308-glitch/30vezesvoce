@@ -41,7 +41,8 @@ export function pontuar(checkins, recusados = {}) {
   }
   pts += semanasDesafio.length * PTS.desafio;
   const ultimo = checkins.reduce((m, c) => (c.d > m ? c.d : m), '');
-  return { pts, stories: diasStories.length, feeds, desafios: semanasDesafio.length, diasStories, feedSemana, semanasDesafio, ultimo };
+  const dias = [...new Set(validos.map((c) => c.d))].sort(); // dias ativos: qualquer print válido no dia
+  return { pts, stories: diasStories.length, feeds, desafios: semanasDesafio.length, diasStories, dias, total: validos.length, feedSemana, semanasDesafio, ultimo };
 }
 
 // Dias seguidos com stories, contando até hoje (ou até ontem, se hoje ainda não teve).

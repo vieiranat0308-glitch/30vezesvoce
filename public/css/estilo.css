@@ -79,20 +79,37 @@ dl.info dd{margin:0;overflow-wrap:anywhere}
 .pr .st{position:absolute;left:6px;right:6px;bottom:6px;font-size:13px;font-weight:600;padding:4px 8px;border-radius:8px;background:rgba(42,17,18,.82);color:var(--cream);text-align:center}
 .pr .st.no{background:var(--red);color:#fff}
 .pr button{position:absolute;top:6px;right:6px;min-height:32px;min-width:32px;border-radius:999px;border:0;background:rgba(42,17,18,.82);color:var(--cream);font-weight:700}
-/* ranking */
-.podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end;margin:24px 0}
-.podium>div{text-align:center}
-.podium .col{background:var(--solid);color:var(--on);border-radius:12px 12px 0 0;padding:14px 8px;display:grid;place-items:center;gap:4px}
-.podium .p1 .col{min-height:170px;background:var(--terra);color:var(--cream)}.podium .p2 .col{min-height:130px}.podium .p3 .col{min-height:100px}
-.podium .nm{font-weight:600;margin-bottom:6px;overflow-wrap:anywhere}
-.podium svg{width:56px;height:56px}
-.rk{list-style:none;padding:0;margin:0;display:grid;gap:8px;max-width:760px}
-.rk li{display:grid;grid-template-columns:2.2em 44px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
-.rk li.me{border-color:var(--cream);border-width:2px}
-.rk .pos{font-family:"DM Serif Display",serif;font-size:22px}
-.rk .pts{font-family:"DM Serif Display",serif;font-size:24px;text-align:right}
-.rk small{display:block;color:var(--soft)}
+/* ranking no estilo GymRats: cartões claros, posição à direita */
+.gr{max-width:760px}
+.prog{height:22px;border-radius:999px;background:var(--field);overflow:hidden;margin-top:16px}
+.prog i{display:block;height:100%;background:var(--solid);border-radius:999px}
+.datas{margin-top:8px;font-size:14px;justify-content:space-between;color:var(--soft)}.datas b{color:var(--ink)}.datas span{white-space:nowrap;flex:none}
+h3.sec{font-family:Inter,system-ui,sans-serif;font-weight:700;font-size:19px;margin:28px 0 10px}
+.rk,.stats{list-style:none;padding:0;margin:0;background:var(--solid);color:var(--on);border-radius:16px;overflow:hidden}
+.rk li{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px 18px;border-top:1px solid #cdc4cd}
+.rk li:first-child,.stats li:first-child{border-top:0}
+.rk li.me{background:#F1E6B2}
+.rk .nm b{display:block;font-size:18px;font-weight:600;overflow-wrap:anywhere}
+.rk .nm em{font-style:normal;font-size:12px;font-weight:700;background:var(--wine);color:var(--cream);padding:2px 8px;border-radius:999px;vertical-align:middle;margin-left:4px}
+.rk .sub{display:block;font-size:16px;color:#6b3a3c}
+.rk small{display:block;font-size:13px;color:#6b3a3c;margin-top:2px}
+.rk .pos{font-family:"DM Serif Display",serif;font-size:30px;line-height:1;text-align:right}
+.rk .av{width:52px;height:52px;font-size:17px}
+.rk li.mais{display:block;padding:0}
+.rk li.mais button{width:100%;min-height:56px;display:flex;justify-content:space-between;align-items:center;padding:0 18px;border:0;background:transparent;color:var(--on);font-size:17px;font-weight:500;text-align:left}
+.rk li.mais span{font-size:24px;opacity:.6}
+.stats li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;align-items:center;padding:16px 18px;border-top:1px solid #cdc4cd}
+.stats svg{width:32px;height:32px}
+.stats b{display:block;font-size:22px;font-weight:700}
+.stats span{font-size:16px}
 .av{width:44px;height:44px;border-radius:50%;background:var(--terra);color:var(--cream);display:grid;place-items:center;font-weight:700;flex:none}
+/* abas Story / Feed do check-in */
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin:22px 0 14px;background:var(--field);border-radius:999px}
+.seg button{min-height:46px;border:0;border-radius:999px;background:transparent;color:var(--ink);font-weight:700;font-size:16px}
+.seg button[aria-selected=true]{background:var(--solid);color:var(--on)}
+.desafio h3{font-size:clamp(22px,3.4vw,28px)}
+.desafio .drop{border-color:#b9a9b4;color:var(--on)}.desafio .drop small{color:#6b3a3c}.desafio .drop:hover,.desafio .drop:focus-within{border-color:var(--wine)}
+.desafio .status{background:#d3cad3;color:var(--on)}.desafio .status.on{background:var(--terra);color:var(--cream)}
 /* forms */
 label.f{display:grid;gap:6px;font-weight:600;font-size:15px}
 input[type=text],input[type=tel],input[type=time],input[type=date],select,textarea{width:100%;min-height:46px;padding:10px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--field);font-size:16px}

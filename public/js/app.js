@@ -15,7 +15,7 @@ const semanaAtual = () => Math.min(Math.max(semanaDe(st.hoje), 1), 5);
 { let d = ''; for (let i = 0; i <= 60; i++) { const a = (i / 60) * Math.PI * 2, r = 44 * (1 + 0.035 * Math.sin(7 * a) + 0.025 * Math.sin(3 * a + 1) + 0.015 * Math.sin(13 * a + 2)); d += (i ? 'L' : 'M') + (50 + r * Math.cos(a)).toFixed(2) + ' ' + (50 + r * Math.sin(a)).toFixed(2); } $('#blob').setAttribute('d', d + 'Z'); }
 
 /* ---------- estado ---------- */
-const st = { site: '', convite: null, conviteErro: null, novoConvite: null, convites: null, usuario: null, perfil: null, hoje: null, ontem: null, checkins: [], aberto: true, pedeCodigo: false, modo: 'inscrever', editando: false, dia: 'hoje', adminDia: null, ranking: null, painel: null, prints: null };
+const st = { site: '', convite: null, conviteErro: null, novoConvite: null, convites: null, usuario: null, perfil: null, hoje: null, ontem: null, checkins: [], aberto: true, pedeCodigo: false, modo: 'inscrever', editando: false, dia: 'hoje', aba: 'story', rankTodas: false, adminDia: null, ranking: null, painel: null, prints: null };
 const ehAdmin = () => st.usuario?.role === 'admin';
 const ehParticipante = () => st.usuario?.role === 'participante';
 
@@ -237,27 +237,42 @@ function telaCheckin() {
   const feedsSemana = aquecimento ? 0 : st.checkins.filter((c) => c.t === 'feed' && noDesafio(c.d) && semanaDe(c.d) === w && !c.recusado).length;
   const desafioFeito = !aquecimento && st.checkins.some((c) => c.t === 'desafio' && noDesafio(c.d) && semanaDe(c.d) === w && !c.recusado);
   const temStory = doDia.some((c) => c.t === 'story' && !c.recusado);
+  const temFeed = doDia.some((c) => c.t === 'feed' && !c.recusado);
   const prints = (t) => {
     const xs = doDia.filter((c) => c.t === t);
     return xs.length ? `<div class="prints">${xs.map((c) => `<div class="pr"><img src="${img(c.arquivo)}" alt="Print ${TIPOS[c.t]}" loading="lazy"><button data-apagar="${esc(c.id)}" aria-label="Apagar print">×</button><span class="st ${c.recusado ? 'no' : ''}">${c.recusado ? 'Recusado: envie outro' : 'Enviado'}</span></div>`).join('')}</div>` : '';
   };
   const envio = (t, rotulo, dica) => `<label class="drop" for="up-${t}"><input type="file" id="up-${t}" accept="image/*" data-enviar="${t}">${rotulo}<small>${dica}</small></label>`;
-  return `<div class="band"><div class="wrap">
+  const aba = st.aba === 'feed' ? 'feed' : 'story';
+  const temDesafio = w <= 4;
+  const desafio = `<div class="card hl desafio">
+    <p class="lbl">Desafio da semana ${w} · ${esc(sem.periodo)}</p>
+    <h3 style="margin-top:6px">${esc(sem.texto)}</h3>
+    ${sem.obs ? `<p class="note" style="margin-top:6px">${esc(sem.obs)}</p>` : ''}
+    ${aquecimento ? '<p class="note" style="margin-top:10px">Começa em 01/01. Já vá pensando no seu vídeo de apresentação.</p>'
+      : !temDesafio ? '<p class="note" style="margin-top:10px">Nesta reta final o foco é bater as metas de stories e feed.</p>'
+      : `<p style="margin-top:10px"><span class="status ${desafioFeito ? 'on' : ''}">${desafioFeito ? 'Concluído' : `Vale ${PTS.desafio} pontos`}</span></p>
+        <div style="margin-top:12px;display:grid;gap:12px">${prints('desafio')}${desafioFeito ? '' : envio('desafio', 'Enviar print do desafio', 'Print da publicação que cumpre o desafio')}</div>`}
+  </div>`;
+  const painelStory = `<div class="slot" role="tabpanel" id="pn-story"><h3>Stories <span class="${temStory ? 'ok' : 'note'}" style="font-family:Inter;font-size:15px">${temStory ? 'Dia selado' : 'Obrigatório todo dia'}</span></h3>
+     <p class="note">Meta: pelo menos 1 story por dia.</p>
+     ${prints('story')}${envio('story', temStory ? 'Enviar outro print dos stories' : 'Enviar print dos stories', 'Um print que mostre os stories publicados neste dia')}</div>`;
+  const painelFeed = `<div class="slot" role="tabpanel" id="pn-feed"><h3>Feed <span class="note" style="font-family:Inter;font-size:15px">${aquecimento ? `${metaFeed(1)} por semana` : `${feedsSemana} de ${meta} nesta semana`}</span></h3>
+     <p class="note">Meta: ${meta} ${meta === 1 ? 'post' : 'posts'} no feed ${w === 5 ? 'nesta reta final' : 'por semana'}.</p>
+     ${aquecimento ? '' : `<div class="bar" style="margin-top:0"><i style="width:${Math.min(100, (feedsSemana / meta) * 100)}%"></i></div>`}
+     ${prints('feed')}${envio('feed', 'Enviar print do post no feed', 'Um print para cada post publicado neste dia')}</div>`;
+  return `<div class="band"><div class="wrap" style="max-width:760px">
    <div class="row"><h2 class="grow">Check-in do dia</h2><div class="chips">
     ${i <= DIAS ? `<button type="button" data-dia="hoje" aria-pressed="${st.dia === 'hoje'}">Hoje, ${br(st.hoje)}</button>` : ''}
     ${podeOntem ? `<button type="button" data-dia="ontem" aria-pressed="${st.dia === 'ontem'}">Ontem, ${br(st.ontem)}</button>` : ''}
    </div></div>
    <p class="note" style="margin-top:8px">${aquecimento ? 'Aquecimento: prints enviados antes de 01/01 não contam para o ranking.' : `Dia ${diaDoDesafio(d)} de ${DIAS} · semana ${w}`}</p>
-   <div class="slots">
-    <div class="slot"><h3>Stories <span class="${temStory ? 'ok' : 'note'}" style="font-family:Inter;font-size:15px">${temStory ? 'Dia selado' : 'Obrigatório todo dia'}</span></h3>
-     ${prints('story')}${envio('story', temStory ? 'Enviar outro print dos stories' : 'Enviar print dos stories', 'Um print que mostre os stories publicados neste dia')}</div>
-    <div class="slot"><h3>Feed <span class="note" style="font-family:Inter;font-size:15px">${aquecimento ? '4 por semana' : `${feedsSemana} de ${meta} nesta semana`}</span></h3>
-     ${aquecimento ? '' : `<div class="bar" style="margin-top:0"><i style="width:${Math.min(100, (feedsSemana / meta) * 100)}%"></i></div>`}
-     ${prints('feed')}${envio('feed', 'Enviar print do post no feed', 'Um print para cada post publicado neste dia')}</div>
-    ${!aquecimento && w <= 4 ? `<div class="slot full"><h3>Desafio da semana ${w} <span class="${desafioFeito ? 'ok' : 'note'}" style="font-family:Inter;font-size:15px">${desafioFeito ? 'Concluído' : 'Vale pontos a mais'}</span></h3>
-     <p style="font-weight:600">${esc(sem.texto)}</p>${sem.obs ? `<p class="note">${esc(sem.obs)}</p>` : ''}
-     ${prints('desafio')}${desafioFeito ? (doDia.some((c) => c.t === 'desafio') ? '' : '<p class="ok">Você já enviou o desafio desta semana.</p>') : envio('desafio', 'Enviar print do desafio', 'Print da publicação que cumpre o desafio')}</div>` : ''}
+   <div style="margin-top:18px">${desafio}</div>
+   <div class="seg" role="tablist" aria-label="Tipo de print">
+    <button type="button" role="tab" data-aba="story" aria-selected="${aba === 'story'}" aria-controls="pn-story">Story${temStory ? ' <span aria-label="enviado">✓</span>' : ''}</button>
+    <button type="button" role="tab" data-aba="feed" aria-selected="${aba === 'feed'}" aria-controls="pn-feed">Feed${temFeed ? ' <span aria-label="enviado">✓</span>' : ''}</button>
    </div>
+   ${aba === 'story' ? painelStory : painelFeed}
    <p class="err" id="upMsg" role="alert" style="margin-top:14px"></p>
   </div></div>`;
 }
@@ -290,18 +305,42 @@ async function carregarRanking() {
   try { st.ranking = await api('ranking'); } catch (e) { st.ranking = { erro: e.message }; }
   if (rotaAtual() === 'ranking') render();
 }
+const MESES = ['jan.', 'fev.', 'mar.', 'abr.', 'mai.', 'jun.', 'jul.', 'ago.', 'set.', 'out.', 'nov.', 'dez.'];
+const extenso = (s) => { const [y, m, d] = s.split('-').map(Number); return `${d} de ${MESES[m - 1]} de ${y}`; };
+const fmt = (n, c = 0) => Number(n || 0).toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c });
 function telaRanking() {
   const r = st.ranking;
-  const topo = `<div class="band"><div class="wrap"><h2>Ranking</h2><p class="note" style="margin-top:8px">A ordem muda a cada print enviado. Quem mantém a constância sobe.</p>`;
+  const i = diaDoDesafio(st.hoje), feito = Math.min(Math.max(i, 0), DIAS);
+  const comecou = i >= 1, acabou = i > DIAS;
+  const topo = `<div class="band"><div class="wrap gr">
+   <h2>30 vezes você</h2>
+   <div class="prog" role="progressbar" aria-label="Andamento do desafio" aria-valuemin="0" aria-valuemax="${DIAS}" aria-valuenow="${feito}"><i style="width:${(feito / DIAS) * 100}%"></i></div>
+   <div class="row datas"><span><b>${comecou ? 'Iniciado' : 'Começa'}</b> ${extenso(dataDoDia(1))}</span><span><b>${acabou ? 'Terminou' : 'Termina'}</b> ${extenso(dataDoDia(DIAS))}</span></div>
+   <p class="note" style="margin-top:6px">${acabou ? 'Desafio encerrado. Esta é a classificação final.' : comecou ? `Dia ${i} de ${DIAS}. A ordem muda a cada print enviado.` : 'A classificação começa a contar em 01/01.'}</p>`;
   if (!r) return topo + '<p class="note" style="margin-top:20px">Carregando…</p></div></div>';
   if (r.erro) return topo + `<div class="empty" style="margin-top:20px">${esc(r.erro)}</div></div></div>`;
   if (!r.lista.length) return topo + '<div class="empty" style="margin-top:20px">Ninguém se inscreveu ainda.</div></div></div>';
   const adm = ehAdmin();
-  const linha = (p, pos) => `<li class="${p.eu ? 'me' : ''}"><span class="pos">${pos}</span><span class="av">${esc(initials(p.nome))}</span><span><b>${esc(p.nome)}${p.eu ? ' (você)' : ''}</b><small>${esc([p.prof, p.ig].filter(Boolean).join(' · '))}</small>${adm ? `<small>${p.stories} dias de stories · ${p.feeds} posts · ${p.desafios} desafios · sequência ${p.sequencia}</small>` : ''}</span><span class="pts">${adm ? p.pts : ''}</span></li>`;
-  if (!r.comecou && !adm) return topo + `<div class="card" style="margin:20px 0;max-width:760px"><p>O ranking começa a contar em 01/01. Estas são as ${r.lista.length} participantes já inscritas.</p></div><ol class="rk">${r.lista.map((p) => linha(p, '')).join('')}</ol></div></div>`;
-  const top = r.lista.slice(0, 3), ordem = [1, 0, 2].filter((i) => top[i]);
-  return topo + `<div class="podium">${ordem.map((i) => `<div class="p${i + 1}"><div class="nm">${esc(top[i].nome)}</div><div class="col"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#seal"/></svg><div class="big" style="font-size:30px">${i + 1}º</div>${adm ? `<div>${top[i].pts} pts</div>` : ''}</div></div>`).join('')}</div>
-   <ol class="rk">${r.lista.map((p, i) => linha(p, i + 1)).join('')}</ol></div></div>`;
+  const lista = st.rankTodas ? r.lista : r.lista.slice(0, 5);
+  const sub = (p) => (r.comecou ? `${p.dias} ${p.dias === 1 ? 'dia ativo' : 'dias ativos'}` : esc(p.prof || 'Inscrita'))
+    + (adm && r.comecou ? `<small>${p.pts} pts · ${p.stories} stories · ${p.feeds} feed · ${p.desafios} desafios · sequência ${p.sequencia}</small>` : '');
+  const linha = (p) => `<li class="${p.eu ? 'me' : ''}"><span class="av">${esc(initials(p.nome))}</span>
+    <span class="nm"><b>${esc(p.nome)}${p.eu ? ' <em>você</em>' : ''}</b><span class="sub">${sub(p)}</span></span>
+    <span class="pos">${p.pos ? `${p.pos}º` : ''}</span></li>`;
+  const mais = r.lista.length > 5 ? `<li class="mais"><button type="button" id="rkTodas" aria-expanded="${!!st.rankTodas}">${st.rankTodas ? 'Mostrar só as 5 primeiras' : 'Todas as classificações'}<span aria-hidden="true">${st.rankTodas ? '⌃' : '›'}</span></button></li>` : '';
+  const g = r.grupo || {};
+  const icone = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const est = [
+    [icone('<path d="M3 12h4l3-8 4 16 3-8h4"/>'), fmt(g.checkins), 'Check-ins totais'],
+    [icone('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4"/>'), fmt(g.diasAtivos), 'Total de dias ativos'],
+    [icone('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/>'), fmt(g.media, 2), 'Média de check-ins por dia'],
+    [icone('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.8.8 3 2.5 3.5 5.2"/>'), fmt(g.inscritas), 'Participantes'],
+  ];
+  return topo + `<h3 class="sec">Classificações</h3>
+   <ol class="rk">${lista.map(linha).join('')}${mais}</ol>
+   ${r.comecou ? `<h3 class="sec">Estatísticas do grupo</h3>
+   <ul class="stats">${est.map(([ic, n, t]) => `<li>${ic}<span><b>${n}</b>${t}</span></li>`).join('')}</ul>` : ''}
+  </div></div>`;
 }
 
 /* ---------- Regras ---------- */
@@ -469,6 +508,7 @@ function ligar(rota) {
 
   if (rota === 'checkin') {
     document.querySelectorAll('[data-dia]').forEach((b) => b.addEventListener('click', () => { st.dia = b.dataset.dia; render(); }));
+    document.querySelectorAll('[data-aba]').forEach((b) => b.addEventListener('click', () => { st.aba = b.dataset.aba; render(); $(`[data-aba=${st.aba}]`)?.focus(); }));
     document.querySelectorAll('[data-enviar]').forEach((inp) => inp.addEventListener('change', () => enviar(inp.dataset.enviar, inp.files[0])));
     document.querySelectorAll('[data-apagar]').forEach((b) => b.addEventListener('click', async () => {
       if (b.dataset.certeza !== '1') { b.dataset.certeza = '1'; b.textContent = 'Apagar?'; b.style.padding = '0 10px'; return; }
@@ -476,6 +516,8 @@ function ligar(rota) {
       catch (err) { toast(err.message); }
     }));
   }
+
+  if (rota === 'ranking') $('#rkTodas')?.addEventListener('click', () => { st.rankTodas = !st.rankTodas; render(); });
 
   if (rota === 'painel' && st.painel && !st.painel.erro) {
     $('#aCsv')?.addEventListener('click', () => {
