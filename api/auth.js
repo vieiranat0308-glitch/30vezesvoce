@@ -91,11 +91,12 @@ export default handler(async (req, res, usuario) => {
   }
 }, { publico: true });
 
-// Endereço oficial do app, usado nos links de convite. SITE_URL (domínio próprio)
-// ou o domínio de produção que a Vercel informa; nunca o endereço de uma publicação.
+// Endereço oficial do app, usado nos links de convite e nas mensagens.
+// Para trocar, mude aqui ou crie a variável SITE_URL na Vercel.
+const SITE_OFICIAL = 'https://desafiovie.vercel.app';
 function enderecoOficial() {
-  const bruto = process.env.SITE_URL || process.env.VERCEL_PROJECT_PRODUCTION_URL || '';
-  if (!bruto) return '';
+  if (process.env.DEV_MEMORIA === '1' && !process.env.SITE_URL) return '';
+  const bruto = process.env.SITE_URL || SITE_OFICIAL;
   return (/^https?:\/\//.test(bruto) ? bruto : 'https://' + bruto).replace(/\/+$/, '');
 }
 
