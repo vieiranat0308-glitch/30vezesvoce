@@ -89,6 +89,7 @@ async function render() {
   if (r === 'regras') m.innerHTML = telaRegras();
   if (r === 'ranking') { m.innerHTML = telaRanking(); if (!st.ranking) carregarRanking(); }
   if (r === 'painel') { m.innerHTML = telaPainel(); if (!st.painel) carregarPainel(); }
+  if (r !== render.ultima) { m.classList.remove('entra'); void m.offsetWidth; m.classList.add('entra'); render.ultima = r; }
   ligar(r);
 }
 addEventListener('hashchange', async () => { st.dia = 'hoje'; st.ranking = null; st.painel = null; render(); scrollTo(0, 0); if (ehParticipante() && ['inicio', 'checkin'].includes(rotaAtual())) { await carregarCheckins().catch(() => {}); render(); } });
@@ -579,9 +580,16 @@ function ligar(rota) {
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
+// Abertura: o lacre fica na tela pelo menos um instante e sai quando o app está pronto.
+const inicioAbertura = performance.now();
+function tirarAbertura() {
+  const a = $('#abertura'); if (!a) return;
+  const espera = Math.max(0, 1300 - (performance.now() - inicioAbertura));
+  setTimeout(() => { a.classList.add('sai'); document.body.classList.add('pronto'); setTimeout(() => a.remove(), 700); }, espera);
+}
 carregarConta().then(carregarConvite).then(render).catch((e) => {
   $('#main').innerHTML = `<div class="band"><div class="wrap"><div class="empty">${esc(e.message)}</div></div></div>`;
-});
+}).finally(tirarAbertura);
 
 // Ao voltar para o app (celular), atualiza os prints e o status de validação.
 document.addEventListener('visibilitychange', async () => {
