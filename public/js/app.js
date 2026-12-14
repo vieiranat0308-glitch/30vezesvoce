@@ -7,7 +7,7 @@ import {
 /* ---------- utilidades ---------- */
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const initials = (n) => (n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+const initials = (n) => (n || '?').trim().split(/\s+/).filter((w, i, xs) => !(/^(dra?|prof|sra?)\.?$/i.test(w) && xs.length > 1)).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const img = (id) => '/api/checkin?img=' + encodeURIComponent(id);
 const toast = (m) => { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => (t.style.display = 'none'), 3200); };
 const semanaAtual = () => Math.min(Math.max(semanaDe(st.hoje), 1), 5);
@@ -60,19 +60,48 @@ async function carregarCheckins() {
 }
 
 /* ---------- cabeçalho e menu ---------- */
-function cabecalho() {
+const ICONES = {
+  inicio: '<path d="M4 11.5 12 5l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/>',
+  checkin: '<rect x="4" y="6" width="16" height="13" rx="3"/><path d="M9 6l1.4-2h3.2L15 6"/><circle cx="12" cy="12.5" r="3.2"/>',
+  ranking: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4v3h-4z"/>',
+  regras: '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19M9 8h6M9 11.5h4"/>',
+  painel: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+};
+// Cada tela tem a sua foto e o seu título no topo. As fotos só ambientam; a informação vem embaixo.
+function topoDaTela(rota) {
   const i = diaDoDesafio(st.hoje);
-  $('#hdCount').textContent = i < 1 ? `Começa em ${1 - i} ${1 - i === 1 ? 'dia' : 'dias'}` : i <= DIAS ? `Dia ${i} de ${DIAS}` : 'Desafio encerrado';
-  $('#hdHello').textContent = st.usuario ? 'Olá, ' + st.usuario.nome.split(' ')[0] : '';
-  const abas = !st.usuario ? [['inicio', 'Início']]
-    : ehAdmin() ? [['painel', 'Painel Vie'], ['ranking', 'Ranking'], ['regras', 'Regras']]
-    : [['inicio', 'Início'], ['checkin', 'Check-in do dia'], ['ranking', 'Ranking'], ['regras', 'Regras']];
+  const quando = i < 1 ? `Começa em ${1 - i} ${1 - i === 1 ? 'dia' : 'dias'}` : i <= DIAS ? `Dia ${i} de ${DIAS}` : 'Desafio encerrado';
+  const w = Math.min(Math.max(semanaDe(st.hoje), 1), 5);
+  const nome = st.usuario?.nome?.split(' ').find((p) => !/^(dra?|prof|sra?)\.?$/i.test(p)) || '';
+  if (!st.usuario) return ['blazer', 'DESAFIO VIE', '30 vezes você', '30 dias de conteúdo · 01 a 30 de janeiro de 2027'];
+  return {
+    inicio: ['blazer', quando.toUpperCase(), nome ? `Olá, ${nome}` : '30 vezes você', 'O seu mês de constância, um lacre por dia'],
+    checkin: ['maos', i >= 1 && i <= DIAS ? `SEMANA ${w} · DIA ${i} DE ${DIAS}` : quando.toUpperCase(), 'Check-in do dia', 'Envie o print dos stories e do feed'],
+    ranking: ['sorriso', quando.toUpperCase(), 'Ranking', 'Quem mantém a constância sobe'],
+    regras: ['blazer', 'COMO FUNCIONA', 'Regras', 'Metas, pontos e desafios de cada semana'],
+    painel: ['maos', quando.toUpperCase(), 'Painel Vie', 'Inscrições, convites e validação dos prints'],
+  }[rota];
+}
+function cabecalho() {
   const atual = rotaAtual();
-  $('#nav').innerHTML = abas.map(([h, t]) => `<a href="#${h}" ${h === atual ? 'aria-current="page"' : ''}>${t}</a>`).join('');
+  const [foto, kick, titulo, sub] = topoDaTela(atual);
+  const hero = $('#hero');
+  if (hero.dataset.foto !== foto) { hero.dataset.foto = foto; const f = $('#heroFoto'); f.classList.remove('troca'); void f.offsetWidth; f.classList.add('troca'); }
+  hero.dataset.rota = atual;
+  $('#hdKick').textContent = kick; $('#hdTitulo').textContent = titulo; $('#hdSub').textContent = sub;
+  const av = $('#hdAv');
+  av.hidden = !st.usuario;
+  if (st.usuario) { av.textContent = initials(st.usuario.nome); av.href = ehAdmin() ? '#painel' : '#inicio'; av.setAttribute('aria-label', ehAdmin() ? 'Painel Vie' : 'Minha inscrição'); }
+  const abas = !st.usuario ? []
+    : ehAdmin() ? [['painel', 'Painel'], ['ranking', 'Ranking'], ['regras', 'Regras']]
+    : [['inicio', 'Início'], ['checkin', 'Check-in'], ['ranking', 'Ranking'], ['regras', 'Regras']];
+  const nav = $('#nav');
+  nav.hidden = !abas.length;
+  document.body.classList.toggle('com-abas', !!abas.length);
+  nav.innerHTML = `<div class="tb">${abas.map(([h, t]) => `<a href="#${h}" ${h === atual ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONES[h]}</svg><span>${t}</span></a>`).join('')}</div>`;
   $('#foot').hidden = !st.usuario;
   $('#footActs').innerHTML = st.usuario ? `${ehParticipante() ? '<button class="linkbtn" id="trocarSenha">Trocar senha</button> · ' : ''}<button class="linkbtn" id="sair">Sair</button>` : '';
 }
-
 function rotaAtual() {
   const h = location.hash.slice(1);
   if (!st.usuario) return 'inicio';
@@ -263,7 +292,7 @@ function telaCheckin() {
      ${aquecimento ? '' : `<div class="bar" style="margin-top:0"><i style="width:${Math.min(100, (feedsSemana / meta) * 100)}%"></i></div>`}
      ${prints('feed')}${envio('feed', 'Enviar print do post no feed', 'Um print para cada post publicado neste dia')}</div>`;
   return `<div class="band"><div class="wrap" style="max-width:760px">
-   <div class="row"><h2 class="grow">Check-in do dia</h2><div class="chips">
+   <div class="row"><p class="lbl grow">Qual dia você está registrando?</p><div class="chips">
     ${i <= DIAS ? `<button type="button" data-dia="hoje" aria-pressed="${st.dia === 'hoje'}">Hoje, ${br(st.hoje)}</button>` : ''}
     ${podeOntem ? `<button type="button" data-dia="ontem" aria-pressed="${st.dia === 'ontem'}">Ontem, ${br(st.ontem)}</button>` : ''}
    </div></div>
@@ -314,8 +343,8 @@ function telaRanking() {
   const i = diaDoDesafio(st.hoje), feito = Math.min(Math.max(i, 0), DIAS);
   const comecou = i >= 1, acabou = i > DIAS;
   const topo = `<div class="band"><div class="wrap gr">
-   <h2>30 vezes você</h2>
-   <div class="prog" role="progressbar" aria-label="Andamento do desafio" aria-valuemin="0" aria-valuemax="${DIAS}" aria-valuenow="${feito}"><i style="width:${(feito / DIAS) * 100}%"></i></div>
+   <p class="lbl">Andamento do desafio</p>
+   <div class="prog" style="margin-top:8px" role="progressbar" aria-label="Andamento do desafio" aria-valuemin="0" aria-valuemax="${DIAS}" aria-valuenow="${feito}"><i style="width:${(feito / DIAS) * 100}%"></i></div>
    <div class="row datas"><span><b>${comecou ? 'Iniciado' : 'Começa'}</b> ${extenso(dataDoDia(1))}</span><span><b>${acabou ? 'Terminou' : 'Termina'}</b> ${extenso(dataDoDia(DIAS))}</span></div>
    <p class="note" style="margin-top:6px">${acabou ? 'Desafio encerrado. Esta é a classificação final.' : comecou ? `Dia ${i} de ${DIAS}. A ordem muda a cada print enviado.` : 'A classificação começa a contar em 01/01.'}</p>`;
   if (!r) return topo + '<p class="note" style="margin-top:20px">Carregando…</p></div></div>';
@@ -348,7 +377,6 @@ function telaRanking() {
 function telaRegras() {
   const w = semanaAtual(), aoVivo = noDesafio(st.hoje);
   return `<div class="band"><div class="wrap">
-  <h2>Regras do desafio</h2>
   <p style="max-width:68ch;margin-top:12px">O Desafio Vie 30 vezes você é um desafio de 30 dias de conteúdo para profissionais da saúde que querem sair do improviso e construir presença com constância. As metas são diárias e semanais, e toda semana chega um desafio extra que vale pontos a mais.</p>
   <div class="tl">
    <div><b>14/12</b><span class="lbl">Lançamento</span><p class="note">Apresentação na aula de planejamento de marketing 2027.</p></div>
@@ -398,7 +426,7 @@ function csv() {
 }
 function telaPainel() {
   const P = st.painel;
-  const topo = '<div class="band"><div class="wrap"><h2>Painel Vie</h2><p class="note" style="margin:8px 0 20px">Só a administração vê esta aba e os números. As participantes veem apenas a ordem do ranking.</p>';
+  const topo = '<div class="band"><div class="wrap"><p class="note" style="margin:0 0 20px">Só a administração vê esta aba e os números. As participantes veem apenas a ordem do ranking.</p>';
   if (!P) return topo + '<p class="note">Carregando…</p></div></div>';
   if (P.erro) return topo + `<div class="empty">${esc(P.erro)}</div></div></div>`;
   const hoje = P.hoje, ps = P.participantes, aoVivo = noDesafio(hoje);

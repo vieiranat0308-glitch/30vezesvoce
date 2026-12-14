@@ -11,6 +11,7 @@
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Desafio Vie">
+<link rel="preload" as="image" href="/img/fotos/blazer-p.webp" media="(max-width:700px)">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Italiana&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -50,24 +51,25 @@ html{background:#E0DCE1}
 </div>
 
 
-<header class="band">
- <div class="wrap">
-  <svg class="hero-seal" viewBox="0 0 100 100" role="img" aria-label="Lacre 30x"><use href="#seal"/><text x="50" y="59" text-anchor="middle" font-family="DM Serif Display, Georgia, serif" font-style="italic" font-size="27" fill="#5e2511">30x</text><text x="50.6" y="58.4" text-anchor="middle" font-family="DM Serif Display, Georgia, serif" font-style="italic" font-size="27" fill="#d98a60" fill-opacity=".5">30x</text></svg>
-  <div class="lock">
-   <div class="kick">DESAFIO VIE</div>
-   <h1>30 vezes você</h1>
-   <p>30 dias de conteúdo, de 01 a 30 de janeiro de 2027.</p>
-  </div>
-  <div><div class="count" id="hdCount"></div><div id="hdHello" style="opacity:.85"></div></div>
+<header class="hero" id="hero" data-foto="blazer">
+ <div class="foto" id="heroFoto" aria-hidden="true"></div>
+ <div class="topo">
+  <a class="marca" href="#" aria-label="Desafio Vie, início"><svg class="hero-seal" viewBox="0 0 100 100" aria-hidden="true"><use href="#seal"/><text x="50" y="59" text-anchor="middle" font-family="DM Serif Display, Georgia, serif" font-style="italic" font-size="27" fill="#5e2511">30x</text><text x="50.6" y="58.4" text-anchor="middle" font-family="DM Serif Display, Georgia, serif" font-style="italic" font-size="27" fill="#d98a60" fill-opacity=".5">30x</text></svg><span>DESAFIO VIE</span></a>
+  <a class="eu" id="hdAv" href="#inicio" hidden></a>
+ </div>
+ <div class="hero-txt">
+  <p class="kick" id="hdKick">DESAFIO VIE</p>
+  <h1 id="hdTitulo">30 vezes você</h1>
+  <p class="sub" id="hdSub">30 dias de conteúdo, de 01 a 30 de janeiro de 2027</p>
  </div>
 </header>
 
-<nav aria-label="Seções"><div class="wrap" id="nav"></div></nav>
 
 <main id="main"><div class="band"><div class="wrap"><p class="note">Carregando…</p></div></div></main>
 
 <footer class="foot" id="foot" hidden><span>Desafio Vie · Vie Company</span><span id="footActs"></span></footer>
 
+<nav class="tabbar" id="nav" aria-label="Seções" hidden></nav>
 <div class="toast" id="toast" role="status"></div>
 <dialog id="dlg"></dialog>
 
