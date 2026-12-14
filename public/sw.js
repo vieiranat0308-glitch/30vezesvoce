@@ -1,6 +1,6 @@
 // Service worker: deixa o desafio instalável no celular, mostra uma tela de
 // "sem conexão" e recebe as notificações push. A API nunca é guardada.
-const VERSAO = 'desafio-v5';
+const VERSAO = 'desafio-v6';
 const ESSENCIAIS = ['/offline.html', '/img/app-192.png'];
 
 self.addEventListener('install', (e) => {

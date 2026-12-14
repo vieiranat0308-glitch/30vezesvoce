@@ -66,6 +66,7 @@ const ICONES = {
   ranking: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4v3h-4z"/>',
   regras: '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19M9 8h6M9 11.5h4"/>',
   painel: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  feed: '<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M12 16.2s-4-2.4-4-5.1A2.1 2.1 0 0 1 12 10a2.1 2.1 0 0 1 4 1.1c0 2.7-4 5.1-4 5.1z"/>',
 };
 // Cada tela tem a sua foto e o seu título no topo. As fotos só ambientam; a informação vem embaixo.
 function topoDaTela(rota) {
@@ -77,6 +78,7 @@ function topoDaTela(rota) {
   return {
     inicio: ['blazer', quando.toUpperCase(), nome ? `Olá, ${nome}` : '30 vezes você', 'O seu mês de constância, um lacre por dia'],
     checkin: ['maos', i >= 1 && i <= DIAS ? `SEMANA ${w} · DIA ${i} DE ${DIAS}` : quando.toUpperCase(), 'Check-in do dia', 'Envie o print dos stories e do feed'],
+    feed: ['sorriso', quando.toUpperCase(), 'Feed do desafio', 'Os check-ins de todas, dia a dia'],
     ranking: ['sorriso', quando.toUpperCase(), 'Ranking', 'Quem mantém a constância sobe'],
     regras: ['blazer', 'COMO FUNCIONA', 'Regras', 'Metas, pontos e desafios de cada semana'],
     painel: ['maos', quando.toUpperCase(), 'Painel Vie', 'Inscrições, convites e validação dos prints'],
@@ -93,8 +95,8 @@ function cabecalho() {
   av.hidden = !st.usuario;
   if (st.usuario) { av.textContent = initials(st.usuario.nome); av.href = ehAdmin() ? '#painel' : '#inicio'; av.setAttribute('aria-label', ehAdmin() ? 'Painel Vie' : 'Minha inscrição'); }
   const abas = !st.usuario ? []
-    : ehAdmin() ? [['painel', 'Painel'], ['ranking', 'Ranking'], ['regras', 'Regras']]
-    : [['inicio', 'Início'], ['checkin', 'Check-in'], ['ranking', 'Ranking'], ['regras', 'Regras']];
+    : ehAdmin() ? [['painel', 'Painel'], ['feed', 'Feed'], ['ranking', 'Ranking'], ['regras', 'Regras']]
+    : [['inicio', 'Início'], ['checkin', 'Check-in'], ['feed', 'Feed'], ['ranking', 'Ranking'], ['regras', 'Regras']];
   const nav = $('#nav');
   nav.hidden = !abas.length;
   document.body.classList.toggle('com-abas', !!abas.length);
@@ -105,7 +107,7 @@ function cabecalho() {
 function rotaAtual() {
   const h = location.hash.slice(1);
   if (!st.usuario) return 'inicio';
-  const ok = ehAdmin() ? ['painel', 'ranking', 'regras'] : ['inicio', 'checkin', 'ranking', 'regras'];
+  const ok = ehAdmin() ? ['painel', 'feed', 'ranking', 'regras'] : ['inicio', 'checkin', 'feed', 'ranking', 'regras'];
   return ok.includes(h) ? h : ok[0];
 }
 
@@ -117,11 +119,12 @@ async function render() {
   if (r === 'checkin') m.innerHTML = telaCheckin();
   if (r === 'regras') m.innerHTML = telaRegras();
   if (r === 'ranking') { m.innerHTML = telaRanking(); if (!st.ranking) carregarRanking(); }
+  if (r === 'feed') { m.innerHTML = telaFeed(); if (!st.feed) carregarFeed(); }
   if (r === 'painel') { m.innerHTML = telaPainel(); if (!st.painel) carregarPainel(); }
   if (r !== render.ultima) { m.classList.remove('entra'); void m.offsetWidth; m.classList.add('entra'); render.ultima = r; }
   ligar(r);
 }
-addEventListener('hashchange', async () => { st.dia = 'hoje'; st.ranking = null; st.painel = null; render(); scrollTo(0, 0); if (ehParticipante() && ['inicio', 'checkin'].includes(rotaAtual())) { await carregarCheckins().catch(() => {}); render(); } });
+addEventListener('hashchange', async () => { st.dia = 'hoje'; st.ranking = null; st.feed = null; st.painel = null; render(); scrollTo(0, 0); if (ehParticipante() && ['inicio', 'checkin'].includes(rotaAtual())) { await carregarCheckins().catch(() => {}); render(); } });
 
 /* ---------- mapa de lacres ---------- */
 function lacres(diasStories) {
@@ -154,7 +157,7 @@ function telaEntrada() {
     <label class="f" for="iEmail">E-mail (será o seu login)<input type="email" id="iEmail" required autocomplete="email"></label>
     <label class="f" for="iSenha">Crie uma senha<input type="password" id="iSenha" required minlength="6" autocomplete="new-password" placeholder="Pelo menos 6 caracteres"></label>
     ${st.pedeCodigo && !cv ? '<label class="f" for="iCodigo">Código de inscrição<input type="text" id="iCodigo" required maxlength="40" autocapitalize="characters" placeholder="Enviado pela equipe Vie"></label>' : ''}
-    <label class="chk" for="iOk"><input type="checkbox" id="iOk" required><span>Li as regras e firmo o compromisso de publicar stories todos os dias e 4 posts por semana durante os 30 dias.</span></label>`}
+    <label class="chk" for="iOk"><input type="checkbox" id="iOk" required><span>Li as regras e firmo o compromisso de publicar stories todos os dias e 4 posts por semana durante os 30 dias. Sei que os meus prints aparecem no feed do desafio para as outras participantes.</span></label>`}
     <div class="row"><button class="btn" type="submit">${ed ? 'Salvar' : 'Selar meu compromisso'}</button>${ed ? '<button class="btn alt" type="button" id="cancelarEd">Cancelar</button>' : ''}</div>
     <p class="err" id="iMsg" role="alert"></p>
   </form>`;
@@ -303,6 +306,7 @@ function telaCheckin() {
     <button type="button" role="tab" data-aba="feed" aria-selected="${aba === 'feed'}" aria-controls="pn-feed">Feed${temFeed ? ' <span aria-label="enviado">✓</span>' : ''}</button>
    </div>
    ${aba === 'story' ? painelStory : painelFeed}
+   <p class="note" style="margin-top:12px">Os prints enviados aparecem no <a href="#feed">feed do desafio</a> para as outras participantes.</p>
    <p class="err" id="upMsg" role="alert" style="margin-top:14px"></p>
   </div></div>`;
 }
@@ -373,6 +377,130 @@ function telaRanking() {
   </div></div>`;
 }
 
+/* ---------- Feed ---------- */
+const REACOES = { amei: '❤️', fogo: '🔥', palmas: '👏', forca: '💪' };
+const NOME_REACAO = { amei: 'Amei', fogo: 'Arrasou', palmas: 'Parabéns', forca: 'Força' };
+async function carregarFeed(mais = false) {
+  try {
+    const pag = mais ? (st.feed?.pag ?? 0) + 1 : 0;
+    const r = await api('feed?pag=' + pag);
+    st.feed = mais ? { ...r, posts: [...st.feed.posts, ...r.posts], pag } : { ...r, pag };
+  } catch (e) { st.feed = { erro: e.message, posts: [] }; }
+  if (rotaAtual() === 'feed') { const y = scrollY; render(); scrollTo(0, y); }
+}
+const quandoFoi = (at) => {
+  const min = Math.round((Date.now() - at) / 6e4);
+  if (min < 1) return 'agora';
+  if (min < 60) return `há ${min} min`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `há ${h} h`;
+  const dt = new Date(at);
+  return `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`;
+};
+function comentarioHtml(p, c) {
+  return `<li><b>${esc(c.nome)}</b>${c.equipe ? ' <span class="eq">Vie</span>' : ''} ${esc(c.texto)}
+    <span class="cm-meta">${quandoFoi(c.at)}${c.meu || p.eu || ehAdmin() ? ` · <button type="button" class="lnk" data-apagarcm="${esc(c.id)}" data-post="${esc(p.id)}">apagar</button>` : ''}</span></li>`;
+}
+function postHtml(p) {
+  const aberto = st.feedAbertos?.has(p.id);
+  const cms = aberto ? p.comentarios : p.comentarios.slice(-2);
+  const total = Object.values(p.reac).reduce((a, b) => a + b, 0);
+  const tipos = [...new Set(p.prints.map((x) => x.t))];
+  const quando = p.dia >= 1 ? `Dia ${p.dia} · ${br(p.d)}` : `Aquecimento · ${br(p.d)}`;
+  return `<article class="post" id="post-${esc(p.id)}">
+   <header class="ph"><span class="av">${esc(initials(p.nome))}</span><span class="grow"><b>${esc(p.nome)}${p.eu ? ' <em>você</em>' : ''}</b><small>${esc(quando)}${p.prof ? ' · ' + esc(p.prof) : ''}</small></span></header>
+   <div class="car-wrap">
+    <div class="car" data-car="${esc(p.id)}">${p.prints.map((x, n) => `<figure><img src="${img(x.arquivo)}&c=${encodeURIComponent(x.c)}" alt="Print ${esc(TIPOS[x.t])} de ${esc(p.nome)}" loading="lazy" data-post="${esc(p.id)}" data-zoom><figcaption>${esc(TIPOS[x.t])}</figcaption></figure>`).join('')}</div>
+    ${p.prints.length > 1 ? `<span class="car-n" aria-hidden="true">1/${p.prints.length}</span><div class="dots" aria-hidden="true">${p.prints.map((_, n) => `<i class="${n ? '' : 'on'}"></i>`).join('')}</div>` : ''}
+    <span class="coracao" aria-hidden="true">❤️</span>
+   </div>
+   <div class="pb">
+    <div class="reacoes" role="group" aria-label="Reagir">${Object.entries(REACOES).map(([k, e]) => `<button type="button" data-reagir="${k}" data-post="${esc(p.id)}" aria-pressed="${p.minha === k}" aria-label="${NOME_REACAO[k]}${p.reac[k] ? `, ${p.reac[k]}` : ''}"><span>${e}</span>${p.reac[k] ? `<b>${p.reac[k]}</b>` : ''}</button>`).join('')}</div>
+    <p class="tipos">${tipos.map((t) => `<span class="tag ${t === 'feed' ? 't-feed' : t === 'desafio' ? 't-extra' : ''}">${esc(TIPOS[t])}</span>`).join(' ')}${total ? `<span class="note"> ${total} ${total === 1 ? 'reação' : 'reações'}</span>` : ''}</p>
+    ${p.comentarios.length > 2 ? `<button type="button" class="lnk vertodos" data-abrir="${esc(p.id)}">${aberto ? 'Mostrar menos' : `Ver os ${p.comentarios.length} comentários`}</button>` : ''}
+    ${cms.length ? `<ul class="cms">${cms.map((c) => comentarioHtml(p, c)).join('')}</ul>` : ''}
+    <form class="cm-form" data-comentar="${esc(p.id)}"><label class="sr" for="cm-${esc(p.id)}">Comentar</label><input type="text" id="cm-${esc(p.id)}" maxlength="400" placeholder="Adicione um comentário…" autocomplete="off" enterkeyhint="send"><button class="lnk" aria-label="Publicar comentário">Publicar</button></form>
+    <p class="quando">${quandoFoi(p.at)}</p>
+   </div>
+  </article>`;
+}
+function telaFeed() {
+  const f = st.feed;
+  const topo = '<div class="band"><div class="wrap feed">';
+  if (!f) return topo + '<div class="post esq"></div><div class="post esq"></div></div></div>';
+  if (f.erro) return topo + `<div class="empty">${esc(f.erro)}</div></div></div>`;
+  if (!f.posts.length) return topo + `<div class="empty">Ainda não há check-ins por aqui. ${ehParticipante() ? '<a href="#checkin">Envie o seu primeiro print</a> e abra o feed.' : ''}</div>${f.mais ? '<button class="btn alt" id="feedMais" style="margin-top:16px">Ver dias anteriores</button>' : ''}</div></div>`;
+  return topo + `<p class="note" style="margin-bottom:14px">Toque duas vezes no print para dar ❤️. Os prints recusados na validação não aparecem aqui.</p>
+    ${f.posts.map(postHtml).join('')}
+    ${f.mais ? '<button class="btn alt" id="feedMais" style="width:100%">Ver dias anteriores</button>' : '<p class="note" style="text-align:center">Você chegou ao começo do feed.</p>'}</div></div>`;
+}
+function trocarPost(dados) {
+  const p = st.feed?.posts.find((x) => x.id === dados.id);
+  if (!p) return;
+  Object.assign(p, { reac: dados.reac, minha: dados.minha, comentarios: dados.comentarios });
+  const el = document.getElementById('post-' + p.id);
+  if (!el) return;
+  const foco = document.activeElement?.dataset?.reagir;
+  const x = el.querySelector('.car')?.scrollLeft || 0;
+  el.outerHTML = postHtml(p);
+  const novo = document.getElementById('post-' + p.id);
+  if (novo.querySelector('.car')) novo.querySelector('.car').scrollLeft = x;
+  if (foco) novo.querySelector(`[data-reagir="${foco}"]`)?.focus();
+  atualizarCarrossel(novo.querySelector('.car'));
+}
+async function reagir(post, emoji, soAdicionar = false) {
+  const p = st.feed?.posts.find((x) => x.id === post);
+  if (!p || (soAdicionar && p.minha === emoji)) return;
+  try { trocarPost(await api('feed', { metodo: 'POST', corpo: { acao: 'reagir', post, emoji } })); }
+  catch (e) { toast(e.message); }
+}
+function atualizarCarrossel(car) {
+  if (!car) return;
+  const n = Math.round(car.scrollLeft / car.clientWidth);
+  const w = car.parentElement;
+  w.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i === n));
+  const c = w.querySelector('.car-n'); if (c) c.textContent = `${n + 1}/${car.children.length}`;
+}
+// Feed: eventos delegados (as publicações são redesenhadas uma a uma).
+document.addEventListener('click', async (e) => {
+  const t = e.target.closest('[data-reagir],[data-abrir],[data-apagarcm],#feedMais');
+  if (!t || !$('#main').contains(t)) return;
+  if (t.id === 'feedMais') { t.disabled = true; t.textContent = 'Carregando…'; return carregarFeed(true); }
+  if (t.dataset.reagir) return reagir(t.dataset.post, t.dataset.reagir);
+  if (t.dataset.abrir) { st.feedAbertos ||= new Set(); st.feedAbertos.has(t.dataset.abrir) ? st.feedAbertos.delete(t.dataset.abrir) : st.feedAbertos.add(t.dataset.abrir); const p = st.feed.posts.find((x) => x.id === t.dataset.abrir); return trocarPost(p); }
+  if (t.dataset.apagarcm) {
+    if (t.dataset.certeza !== '1') { t.dataset.certeza = '1'; t.textContent = 'confirmar'; return; }
+    try { trocarPost(await api('feed', { metodo: 'POST', corpo: { acao: 'apagar-comentario', post: t.dataset.post, id: t.dataset.apagarcm } })); toast('Comentário apagado'); }
+    catch (err) { toast(err.message); }
+  }
+});
+let ultimoToque = 0;
+document.addEventListener('click', (e) => {
+  const i = e.target.closest('[data-zoom]');
+  if (!i) return;
+  const agora = Date.now();
+  if (agora - ultimoToque < 320) { curtir(i); return; }
+  ultimoToque = agora;
+  setTimeout(() => { if (ultimoToque === agora) { ultimoToque = 0; caixa(`<img src="${i.src}" alt="${esc(i.alt)}" style="width:100%;border-radius:12px;display:block"><button class="btn" data-fechar style="margin-top:12px;width:100%">Fechar</button>`); } }, 330);
+});
+function curtir(i) {
+  ultimoToque = 0;
+  const w = i.closest('.car-wrap'); const c = w?.querySelector('.coracao');
+  if (c) { c.classList.remove('pulsa'); void c.offsetWidth; c.classList.add('pulsa'); }
+  reagir(i.dataset.post, 'amei', true);
+}
+document.addEventListener('submit', async (e) => {
+  const f = e.target.closest('[data-comentar]');
+  if (!f) return;
+  e.preventDefault();
+  const inp = f.querySelector('input'); const txt = inp.value.trim();
+  if (!txt) return;
+  inp.disabled = true;
+  try { trocarPost(await api('feed', { metodo: 'POST', corpo: { acao: 'comentar', post: f.dataset.comentar, texto: txt } })); }
+  catch (err) { toast(err.message); inp.disabled = false; }
+});
+document.addEventListener('scroll', (e) => { if (e.target.classList?.contains('car')) atualizarCarrossel(e.target); }, true);
+
 /* ---------- Regras ---------- */
 function telaRegras() {
   const w = semanaAtual(), aoVivo = noDesafio(st.hoje);
@@ -403,6 +531,7 @@ function telaRegras() {
      <li>Esqueceu? Dá para enviar o print do dia anterior até o fim do dia seguinte.</li>
      <li>O print precisa mostrar o seu perfil e a publicação. A equipe Vie confere os prints, e um print recusado não conta para o ranking.</li>
      <li>No desafio da semana 4, grave apenas com autorização por escrito do paciente e dentro das regras do seu conselho profissional.</li>
+     <li>Os prints aparecem no <b>Feed</b> do desafio: todas podem reagir e comentar. Prints recusados saem do feed.</li>
      <li>O ranking fecha em 30/01. Em caso de empate, vence a maior sequência de dias com stories.</li>
     </ul>
    </div>

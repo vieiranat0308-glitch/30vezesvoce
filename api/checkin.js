@@ -17,7 +17,13 @@ export default handler(async (req, res, usuario) => {
   // Abrir um print: a dona do print ou a administração.
   if (req.method === 'GET' && req.query.img) {
     const info = await infoArquivo(String(req.query.img));
-    if (!info || (info.dono !== usuario.email && usuario.role !== 'admin')) throw new HttpError(404, 'Print não encontrado.');
+    if (!info) throw new HttpError(404, 'Print não encontrado.');
+    if (info.dono !== usuario.email && usuario.role !== 'admin') {
+      // No feed, as outras participantes veem os prints que não foram recusados.
+      const id = String(req.query.c || '');
+      const c = id ? await redis.hget(keys.checkins(info.dono), id) : null;
+      if (!c || c.arquivo !== String(req.query.img) || (await redis.hget(keys.recusados, id))) throw new HttpError(404, 'Print não encontrado.');
+    }
     const conteudo = await lerArquivo(info);
     res.setHeader('Content-Type', info.tipo);
     res.setHeader('Cache-Control', 'private, max-age=86400');
